@@ -44,7 +44,7 @@ public class PlayerInventoryManager : MonoBehaviour
 
         setPickupOrder(item, nextPickupOrder++);
         list.Add(item);
-        SaveManager.Instance?.SaveInventory(ToSaveData());
+        Services.Get<ISaveService>().SaveInventory(ToSaveData());
 
         OnInventoryChanged?.Invoke();
         return true;
@@ -137,7 +137,7 @@ public class PlayerInventoryManager : MonoBehaviour
 
         if (!removed) return false;
 
-        SaveManager.Instance?.SaveInventory(ToSaveData());
+        Services.Get<ISaveService>().SaveInventory(ToSaveData());
         OnInventoryChanged?.Invoke();
         return true;
     }

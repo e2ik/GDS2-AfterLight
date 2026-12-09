@@ -122,7 +122,7 @@ public class FastTravelPoint : MonoBehaviour, IInteractable
     {
         if (promptCollider == null || !promptCollider.enabled) return false;
 
-        Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+        Player player = Services.Get<IPlayerService>().Current;
         if (player == null || player.Controller == null) return false;
 
         Bounds zone = promptCollider.bounds;
@@ -172,7 +172,7 @@ public class FastTravelPoint : MonoBehaviour, IInteractable
         StopPlayer(interactingPlayer);
         Tutorial.TutorialEvents.Raise(Tutorial.TutorialEvents.FastTravelUsed);
 
-        FastTravelManager.Instance?.SetLastInteractedNode(nodeData);
+        if (Services.TryGet(out IFastTravelService fastTravel)) fastTravel.SetLastInteractedNode(nodeData);
 
         RestorePlayer(interactingPlayer);
 
@@ -191,10 +191,10 @@ public class FastTravelPoint : MonoBehaviour, IInteractable
             worldMapState.UnlockNode(nodeData);
         }
 
-        if (SaveManager.Instance != null)
+        if (Services.Get<ISaveService>().IsAvailable)
         {
             string currentSceneName = gameObject.scene.name;
-            SaveManager.Instance.SaveProgressAtLocation(currentSceneName, nodeData.spawnAnchorID, nodeData.destinationAreaSide);
+            Services.Get<ISaveService>().SaveProgressAtLocation(currentSceneName, nodeData.spawnAnchorID, nodeData.destinationAreaSide);
         }
 
         if (!isAlreadyUnlocked && mapOpenDelay > 0f)
@@ -219,7 +219,7 @@ public class FastTravelPoint : MonoBehaviour, IInteractable
             yield return null;
             yield return null;
 
-            bool travelling = FastTravelManager.Instance != null && FastTravelManager.Instance.IsTravelling;
+            bool travelling = Services.TryGet(out IFastTravelService travel) && travel.IsTravelling;
             if (!travelling)
                 yield return RestFadeRoutine(restingPlayer);
         }
@@ -237,12 +237,12 @@ public class FastTravelPoint : MonoBehaviour, IInteractable
         PlayerController controller = player != null ? player.Controller : null;
         StopPlayer(player);
 
-        FadeCanvasController fader = FadeCanvasController.Instance;
-        CameraFollow2D cam = FindFirstObjectByType<CameraFollow2D>();
+        IFadeService fader = Services.Get<IFadeService>();
+        CameraFollow2D cam = Services.Get<ICameraService>().Current;
         bool camWasEnabled = cam != null && cam.enabled;
         if (cam != null) cam.enabled = false;
 
-        if (fader != null)
+        if (fader.IsAvailable)
             yield return fader.FadeOut(restFadeOutDuration);
 
         if (cam != null)
@@ -256,7 +256,7 @@ public class FastTravelPoint : MonoBehaviour, IInteractable
         if (restBlackHoldDuration > 0f)
             yield return new WaitForSecondsRealtime(restBlackHoldDuration);
 
-        if (fader != null)
+        if (fader.IsAvailable)
             yield return fader.FadeIn(restFadeInDuration);
 
         if (controller != null) controller.SetPhysicsSuspended(false);

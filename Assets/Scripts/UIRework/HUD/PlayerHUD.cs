@@ -391,7 +391,7 @@ namespace GameUI
                     bar.fillElapsed += dt;
                     bar.fill.fillAmount = Mathf.Lerp(bar.fillStart, bar.fillTarget, Mathf.Clamp01(bar.fillElapsed / bar.fillDuration));
                 }
-                else
+                else if (bar.fill.fillAmount != bar.fillTarget)
                 {
                     bar.fill.fillAmount = bar.fillTarget;
                 }
@@ -459,6 +459,9 @@ namespace GameUI
             ChangeBar(healthBar, target, healthTweenDuration, chipDelay, healthChipDamageColor, healthChipHealColor);
         }
 
+        private float lastHealthFillIntensity = float.NaN;
+        private float lastHealthChipIntensity = float.NaN;
+
         private void UpdateHealthColor()
         {
             if (healthBar.fill == null) return;
@@ -483,9 +486,21 @@ namespace GameUI
             }
 
             float flash = FlashAmount(healthBar);
-            healthBar.fill.color = Color.Lerp(baseColor, healthBar.flashColor, flash);
-            SetIntensity(healthBar.fillMaterial, Mathf.Lerp(healthGlowIntensity, healthFlashIntensity, flash));
-            SetIntensity(healthBar.chipMaterial, healthGlowIntensity);
+            Color finalColor = Color.Lerp(baseColor, healthBar.flashColor, flash);
+            if (healthBar.fill.color != finalColor) healthBar.fill.color = finalColor;
+
+            float fillIntensity = Mathf.Lerp(healthGlowIntensity, healthFlashIntensity, flash);
+            if (lastHealthFillIntensity != fillIntensity)
+            {
+                SetIntensity(healthBar.fillMaterial, fillIntensity);
+                lastHealthFillIntensity = fillIntensity;
+            }
+
+            if (lastHealthChipIntensity != healthGlowIntensity)
+            {
+                SetIntensity(healthBar.chipMaterial, healthGlowIntensity);
+                lastHealthChipIntensity = healthGlowIntensity;
+            }
         }
 
         private void UpdateHPIndicator()
@@ -493,7 +508,7 @@ namespace GameUI
             if (hpIndicatorImage == null || healthBar.fill == null) return;
             Color c = healthBar.fill.color;
             c.a *= hpIndicatorAlpha;
-            hpIndicatorImage.color = c;
+            if (hpIndicatorImage.color != c) hpIndicatorImage.color = c;
         }
 
         #endregion
@@ -514,6 +529,9 @@ namespace GameUI
             ChangeBar(energyBar, target, energyTweenDuration, energyChipDelay, energyChipSpendColor, energyChipGainColor);
         }
 
+        private float lastEnergyFillIntensity = float.NaN;
+        private float lastEnergyChipIntensity = float.NaN;
+
         private void UpdateEnergyColor()
         {
             if (energyBar.fill == null) return;
@@ -527,9 +545,21 @@ namespace GameUI
             }
 
             float flash = FlashAmount(energyBar);
-            energyBar.fill.color = Color.Lerp(baseColor, energyBar.flashColor, flash);
-            SetIntensity(energyBar.fillMaterial, Mathf.Lerp(energyGlowIntensity, energyFlashIntensity, flash));
-            SetIntensity(energyBar.chipMaterial, energyGlowIntensity);
+            Color finalColor = Color.Lerp(baseColor, energyBar.flashColor, flash);
+            if (energyBar.fill.color != finalColor) energyBar.fill.color = finalColor;
+
+            float fillIntensity = Mathf.Lerp(energyGlowIntensity, energyFlashIntensity, flash);
+            if (lastEnergyFillIntensity != fillIntensity)
+            {
+                SetIntensity(energyBar.fillMaterial, fillIntensity);
+                lastEnergyFillIntensity = fillIntensity;
+            }
+
+            if (lastEnergyChipIntensity != energyGlowIntensity)
+            {
+                SetIntensity(energyBar.chipMaterial, energyGlowIntensity);
+                lastEnergyChipIntensity = energyGlowIntensity;
+            }
         }
 
         #endregion
@@ -592,12 +622,20 @@ namespace GameUI
 
             if (!skillIconTintInitialized || skillIconTintSpeed <= 0f)
             {
-                skillIconImage.color = target;
+                if (skillIconImage.color != target) skillIconImage.color = target;
                 skillIconTintInitialized = true;
                 return;
             }
 
-            skillIconImage.color = Color.Lerp(skillIconImage.color, target, 1f - Mathf.Exp(-skillIconTintSpeed * Time.unscaledDeltaTime));
+            Color current = skillIconImage.color;
+            if (current == target) return;
+
+            Color next = Color.Lerp(current, target, 1f - Mathf.Exp(-skillIconTintSpeed * Time.unscaledDeltaTime));
+            if (Mathf.Abs(next.r - target.r) < 0.001f && Mathf.Abs(next.g - target.g) < 0.001f &&
+                Mathf.Abs(next.b - target.b) < 0.001f && Mathf.Abs(next.a - target.a) < 0.001f)
+                next = target;
+
+            if (current != next) skillIconImage.color = next;
         }
 
         private void UpdateReadyGlowColor()
@@ -609,13 +647,15 @@ namespace GameUI
             if (combat != null && combat.IsChargeInputHeld)
             {
                 float progress = combat.ChargingSkillMaxDur > 0f ? Mathf.Clamp01(combat.ChargingSkillTimer / combat.ChargingSkillMaxDur) : 1f;
-                readyGlowImage.color = Color.Lerp(chargingGlowColor, chargingFullGlowColor, progress);
+                Color chargingColor = Color.Lerp(chargingGlowColor, chargingFullGlowColor, progress);
+                if (readyGlowImage.color != chargingColor) readyGlowImage.color = chargingColor;
                 return;
             }
 
             if (combat != null && showChargingOnHeldSkill && combat.IsHeldSkillActive)
             {
-                readyGlowImage.color = Color.Lerp(chargingGlowColor, chargingFullGlowColor, combat.HeldSkillRamp);
+                Color heldColor = Color.Lerp(chargingGlowColor, chargingFullGlowColor, combat.HeldSkillRamp);
+                if (readyGlowImage.color != heldColor) readyGlowImage.color = heldColor;
                 return;
             }
 
@@ -623,7 +663,7 @@ namespace GameUI
             if (isReadyToUse && blinkWhenReady)
                 c.a *= Mathf.Lerp(minAlpha, maxAlpha, (Mathf.Sin(Time.time * blinkSpeed) + 1f) * 0.5f);
 
-            readyGlowImage.color = c;
+            if (readyGlowImage.color != c) readyGlowImage.color = c;
         }
 
         private void ResetGlowState()

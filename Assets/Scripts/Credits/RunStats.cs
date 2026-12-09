@@ -11,22 +11,25 @@ public static class RunStats
     public static int LegendariesFound { get; private set; }
 
     private static readonly HashSet<EnemyHealth> countedDead = new HashSet<EnemyHealth>();
+    private static bool _initialized;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
+        _initialized = false;
         Reset();
     }
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Init()
     {
-        EnemyHealth.AnyEnemyDamaged -= HandleEnemyDamaged;
-        PlayerStats.OnRespawnStarted -= HandleRespawnStarted;
-        WorldItem.AnyItemCollected -= HandleItemCollected;
-        EnemyHealth.AnyEnemyDamaged += HandleEnemyDamaged;
-        PlayerStats.OnRespawnStarted += HandleRespawnStarted;
-        WorldItem.AnyItemCollected += HandleItemCollected;
+        if (_initialized) return;
+        if (!Services.TryGet(out EventBus bus)) return;
+        _initialized = true;
+
+        bus.Subscribe<EnemyDamaged>(HandleEnemyDamaged);
+        bus.Subscribe<RespawnStarted>(HandleRespawnStarted);
+        bus.Subscribe<ItemCollected>(HandleItemCollected);
 
         GameObject runner = new GameObject("RunStatsTimer");
         runner.hideFlags = HideFlags.HideInHierarchy;
@@ -79,8 +82,9 @@ public static class RunStats
 
     internal static void AddTime(float seconds) => TimePlayed += seconds;
 
-    private static void HandleEnemyDamaged(EnemyHealth health, DamageInfo info)
+    private static void HandleEnemyDamaged(EnemyDamaged evt)
     {
+        EnemyHealth health = evt.Health;
         if (health == null) return;
 
         if (health.CurrentHealth > 0)
@@ -92,10 +96,11 @@ public static class RunStats
         if (countedDead.Add(health)) EnemiesDefeated++;
     }
 
-    private static void HandleRespawnStarted() => Deaths++;
+    private static void HandleRespawnStarted(RespawnStarted evt) => Deaths++;
 
-    private static void HandleItemCollected(WorldItem item, ERarity? rarity)
+    private static void HandleItemCollected(ItemCollected evt)
     {
+        ERarity? rarity = evt.Rarity;
         if (!rarity.HasValue) return;
         if (rarity.Value == ERarity.Epic) EpicsFound++;
         else if (rarity.Value == ERarity.Legendary) LegendariesFound++;
@@ -105,10 +110,9 @@ public static class RunStats
     {
         private void Update()
         {
-            GameManager manager = GameManager.Instance;
-            if (manager == null) return;
+            if (!Services.TryGet(out IGameStateService gameState)) return;
 
-            if (manager.CurrentState == GameManager.GameState.Game && Time.timeScale > 0f) AddTime(Time.unscaledDeltaTime);
+            if (gameState.CurrentState == GameManager.GameState.Game && Time.timeScale > 0f) AddTime(Time.unscaledDeltaTime);
         }
     }
 }

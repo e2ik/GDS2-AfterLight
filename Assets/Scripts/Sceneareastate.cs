@@ -9,9 +9,9 @@ public class SceneAreaState : MonoBehaviour
 
     private void Start()
     {
-        if (GameManager.Instance != null)
+        if (Services.TryGet(out IGameStateService gameState))
         {
-            SetSide(GameManager.Instance.CurrentAreaSide);
+            SetSide(gameState.CurrentAreaSide);
         }
     }
 

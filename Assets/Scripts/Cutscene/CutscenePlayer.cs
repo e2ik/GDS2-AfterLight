@@ -148,14 +148,14 @@ namespace Enemies.Cutscene
                     skipPromptTimer = skipPromptDuration > 0f ? skipPromptDuration : float.MaxValue;
                 }
 
-                if (endFade == null && audio.isValid() && MusicManager.Instance != null &&
+                if (endFade == null && audio.isValid() && Services.Get<IMusicService>().IsAvailable &&
                     videoPlayer.length > audioFadeOutDuration &&
                     videoPlayer.length - videoPlayer.time <= audioFadeOutDuration)
                 {
                     if(fadeIn != null)
                         StopCoroutine(fadeIn);
 
-                    endFade = StartCoroutine(MusicManager.Instance.FadeOutAndRelease(audio, audioFadeOutDuration));
+                    endFade = StartCoroutine(Services.Get<IMusicService>().FadeOutAndRelease(audio, audioFadeOutDuration));
                 } 
                 
                 yield return null;
@@ -175,9 +175,9 @@ namespace Enemies.Cutscene
             {
                 yield return endFade;
             }
-            else if (MusicManager.Instance != null && audio.isValid())
+            else if (Services.Get<IMusicService>().IsAvailable && audio.isValid())
             {
-                yield return MusicManager.Instance.FadeOutAndRelease(audio, audioFadeOutDuration);
+                yield return Services.Get<IMusicService>().FadeOutAndRelease(audio, audioFadeOutDuration);
             }
             else if (audio.isValid())
             {

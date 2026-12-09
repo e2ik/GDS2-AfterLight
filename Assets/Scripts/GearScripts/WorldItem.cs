@@ -85,7 +85,6 @@ public class WorldItem : MonoBehaviour
     public ERarity Rarity => rarity;
     public object RolledInstance => rolledInstance;
     public event Action<ERarity> OnRarityAssigned;
-    public static event Action<WorldItem, ERarity?> AnyItemCollected;
 
     private void Awake()
     {
@@ -136,18 +135,18 @@ public class WorldItem : MonoBehaviour
     {
         UpdateHover();
 
-        if (!isDropped || GameManager.Instance == null) return;
+        if (!isDropped || !Services.TryGet(out IGameStateService gameState)) return;
 
-        bool shouldHide = GameManager.Instance.CurrentAreaSide != droppedAreaSide;
+        bool shouldHide = gameState.CurrentAreaSide != droppedAreaSide;
         if (shouldHide != hiddenByArea) SetHiddenByArea(shouldHide);
     }
 
     private void MarkDropped()
     {
-        if (isDropped || GameManager.Instance == null) return;
+        if (isDropped || !Services.TryGet(out IGameStateService gameState)) return;
 
         isDropped = true;
-        droppedAreaSide = GameManager.Instance.CurrentAreaSide;
+        droppedAreaSide = gameState.CurrentAreaSide;
     }
 
     private void SetHiddenByArea(bool hide)
@@ -267,7 +266,7 @@ public class WorldItem : MonoBehaviour
     {
         if (itemDefinition == null) return false;
 
-        Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+        Player player = Services.TryGet(out IPlayerService players) ? players.Current : null;
         PlayerInventorySO inv = player != null && player.Inventory != null ? player.Inventory.currentInventory : null;
         if (inv == null) return false;
 
@@ -324,8 +323,7 @@ public class WorldItem : MonoBehaviour
 
     private Player FindPlayer()
     {
-        Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
-        return player != null ? player : FindFirstObjectByType<Player>();
+        return Services.TryGet(out IPlayerService players) ? players.Current : null;
     }
 
     public void InitializeVisuals()
@@ -341,8 +339,8 @@ public class WorldItem : MonoBehaviour
         {
             nameLabel.text = itemDefinition.UIName;
 
-            if (hasRarity && colorNameByRarity && GameManager.Instance != null)
-                nameLabel.color = GameManager.Instance.GetRarityColor(rarity);
+            if (hasRarity && colorNameByRarity && Services.TryGet(out IGameConfigService cfg))
+                nameLabel.color = cfg.GetRarityColor(rarity);
         }
 
         ApplyShineColor();
@@ -377,8 +375,8 @@ public class WorldItem : MonoBehaviour
 
     private Color GetRarityShineColor(ERarity value)
     {
-        if (useGameManagerRarityColors && GameManager.Instance != null)
-            return GameManager.Instance.GetRarityColor(value);
+        if (useGameManagerRarityColors && Services.TryGet(out IGameConfigService cfg))
+            return cfg.GetRarityColor(value);
 
         switch (value)
         {
@@ -632,7 +630,7 @@ public class WorldItem : MonoBehaviour
         {
             hasBeenPickedUp = true;
             RaisePickupTutorialEvents();
-            AnyItemCollected?.Invoke(this, hasRarity ? rarity : (ERarity?)null);
+            if (Services.TryGet(out EventBus bus)) bus.Publish(new ItemCollected(this, hasRarity ? rarity : (ERarity?)null));
             Destroy(gameObject);
         }
         else

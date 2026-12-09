@@ -38,7 +38,7 @@ public class HideWhileWindowOpen : MonoBehaviour
 
     private bool ShouldHide()
     {
-        if (hideDuringDialogue && DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return true;
+        if (hideDuringDialogue && Services.Get<IDialogueService>().IsAvailable && Services.Get<IDialogueService>().IsDialogueActive) return true;
 
         if (onlyForWindows != null && onlyForWindows.Length > 0)
         {
@@ -49,7 +49,7 @@ public class HideWhileWindowOpen : MonoBehaviour
             return false;
         }
 
-        return GameUI.UIManager.Instance != null && GameUI.UIManager.Instance.HasOpenWindows;
+        return Services.TryGet(out IUIService ui) && ui.HasOpenWindows;
     }
 
     private void Apply()

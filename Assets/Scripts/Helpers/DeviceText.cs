@@ -14,16 +14,16 @@ public class DeviceText : MonoBehaviour
 
     private void OnEnable()
     {
-        InputManager.OnDeviceChanged += HandleDeviceChanged;
+        if (Services.TryGet(out EventBus bus)) bus.Subscribe<DeviceChanged>(HandleDeviceChanged);
         Apply();
     }
 
     private void OnDisable()
     {
-        InputManager.OnDeviceChanged -= HandleDeviceChanged;
+        if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<DeviceChanged>(HandleDeviceChanged);
     }
 
-    private void HandleDeviceChanged(InputDeviceType device) => Apply();
+    private void HandleDeviceChanged(DeviceChanged evt) => Apply();
 
     private void Apply()
     {

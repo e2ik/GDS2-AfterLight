@@ -7,10 +7,8 @@ using UnityEngine;
 using STOP_MODE = FMOD.Studio.STOP_MODE;
 
 
-public class MusicManager : MonoBehaviour
+public class MusicManager : MonoBehaviour, IMusicService
 {
-    public static MusicManager Instance { get; private set; }
-
     [Serializable]
     public class AreaMusicEntry
     {
@@ -53,6 +51,8 @@ public class MusicManager : MonoBehaviour
     private EventReference _pendingEvent;
     private bool _hasGlobalParams;
     private bool _loggedMissingParams;
+    private const float ParamRetryInterval = 0.5f;
+    private float _paramRetryTimer;
 
     private EventReference _currentEvent;
     private bool _hasCurrentEvent;
@@ -63,13 +63,13 @@ public class MusicManager : MonoBehaviour
 
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (Services.TryGet(out IMusicService existing) && existing is MusicManager other && other != null && other != this)
         {
             Destroy(gameObject);
             return;
         }
 
-        Instance = this;
+        Services.Register<IMusicService>(this);
         DontDestroyOnLoad(gameObject);
 
         CacheGlobalParameters();
@@ -87,12 +87,20 @@ public class MusicManager : MonoBehaviour
         _hasCurrentEvent = true;
     }
 
+    public bool IsAvailable => true;
+
+    private void OnDestroy()
+    {
+        if (Services.TryGet(out IMusicService current) && ReferenceEquals(current, this))
+            Services.Register<IMusicService>(NullMusicService.Instance);
+    }
+
     public static bool AudioUnlocked { get; private set; }
 
     public static void UnlockAudio()
     {
         AudioUnlocked = true;
-        if (Instance != null) Instance.PlayPendingMusic();
+        if (Services.TryGet(out IMusicService music) && music is MusicManager manager) manager.PlayPendingMusic();
     }
 
     private void PlayPendingMusic()
@@ -367,12 +375,12 @@ public class MusicManager : MonoBehaviour
         if (instant)
             _currentNormalized = _targetNormalized;
     }
-    public static void AddIntensity(float amount)
+    public void AddIntensity(float amount)
     {
-        if (Instance == null || Instance._bossMode) 
+        if (_bossMode)
             return;
-        
-        Instance.InternalAddIntensity(amount);
+
+        InternalAddIntensity(amount);
     }
 
     private void InternalAddIntensity(float amount)
@@ -409,7 +417,16 @@ public class MusicManager : MonoBehaviour
 
     private void Update()
     {
-        if (!_hasGlobalParams) CacheGlobalParameters();
+        if (!_hasGlobalParams)
+        {
+            _paramRetryTimer -= Time.unscaledDeltaTime;
+            if (_paramRetryTimer <= 0f)
+            {
+                _paramRetryTimer = ParamRetryInterval;
+                CacheGlobalParameters();
+            }
+        }
+
         if (!_instance.isValid() || !_hasGlobalParams) return;
 
         if (!_bossMode)

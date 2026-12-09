@@ -90,14 +90,14 @@ public class PlayerBarks : MonoBehaviour
 
     private void OnEnable()
     {
-        WorldItem.AnyItemCollected += HandleItemCollected;
+        if (Services.TryGet(out EventBus bus)) bus.Subscribe<ItemCollected>(HandleItemCollected);
         anyButtonSubscription = InputSystem.onAnyButtonPress.Call(_ => MarkActive());
         MarkActive();
     }
 
     private void OnDisable()
     {
-        WorldItem.AnyItemCollected -= HandleItemCollected;
+        if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<ItemCollected>(HandleItemCollected);
         anyButtonSubscription?.Dispose();
         anyButtonSubscription = null;
     }
@@ -121,8 +121,9 @@ public class PlayerBarks : MonoBehaviour
         Say(PickLine(idleLines));
     }
 
-    private void HandleItemCollected(WorldItem item, ERarity? rarity)
+    private void HandleItemCollected(ItemCollected evt)
     {
+        ERarity? rarity = evt.Rarity;
         if (!rarity.HasValue || rarity.Value < ERarity.Epic) return;
         if (Time.time < nextLootTime || !CanBark()) return;
 
@@ -141,7 +142,7 @@ public class PlayerBarks : MonoBehaviour
     {
         if (Time.timeScale <= 0f || TutorialSpeechBubblePool.Instance == null) return false;
         if (skipDuringTutorials && TutorialDirector.Instance != null && TutorialDirector.Instance.IsRunningSequence) return false;
-        if (skipDuringDialogue && DialogueManager.Instance != null && DialogueManager.Instance.IsDialogueActive) return false;
+        if (skipDuringDialogue && Services.Get<IDialogueService>().IsAvailable && Services.Get<IDialogueService>().IsDialogueActive) return false;
         return true;
     }
 

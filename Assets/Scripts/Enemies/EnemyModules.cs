@@ -82,6 +82,9 @@ namespace Enemies
         public abstract bool IsFinished(EnemyContext ctx);
         public virtual bool CanUse(EnemyContext ctx) => true;
 
+        private Player cachedTargetPlayer;
+        private Transform cachedTargetPlayerFor;
+
         public bool IsInVerticalBand(EnemyContext ctx)
         {
             if (!useVerticalBand || ctx.Target == null) return true;
@@ -96,7 +99,24 @@ namespace Enemies
                 top = mid + 0.05f;
             }
 
-            Bounds target = GetTargetBounds(ctx.Target);
+            Transform targetTransform = ctx.Target;
+            if (cachedTargetPlayerFor != targetTransform || cachedTargetPlayer == null)
+            {
+                cachedTargetPlayerFor = targetTransform;
+                cachedTargetPlayer = targetTransform.GetComponentInParent<Player>();
+            }
+
+            Bounds target;
+            if (cachedTargetPlayer != null && cachedTargetPlayer.Controller != null)
+            {
+                target = cachedTargetPlayer.Controller.BodyBounds;
+            }
+            else
+            {
+                Collider2D col = targetTransform.GetComponentInChildren<Collider2D>();
+                target = col != null ? col.bounds : new Bounds(targetTransform.position, Vector3.zero);
+            }
+
             bool inBand = target.max.y >= bottom && target.min.y <= top;
 
             if (debugVerticalBand)
@@ -109,15 +129,6 @@ namespace Enemies
             }
 
             return inBand;
-        }
-
-        private static Bounds GetTargetBounds(Transform target)
-        {
-            Player player = target.GetComponentInParent<Player>();
-            if (player != null && player.Controller != null) return player.Controller.BodyBounds;
-
-            Collider2D col = target.GetComponentInChildren<Collider2D>();
-            return col != null ? col.bounds : new Bounds(target.position, Vector3.zero);
         }
     }
 }

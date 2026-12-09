@@ -277,7 +277,7 @@ namespace Enemies.ProjectileScripts
         {
             if (beamHitBox == null) return;
 
-            Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+            Player player = Services.Get<IPlayerService>().Current;
             if (player == null) return;
 
             Vector2 origin = beamHitBox.transform.position;

@@ -321,7 +321,7 @@ public static class ItemActionFactory
 
     public static PlayerEquipmentManager GetEquipment()
     {
-        Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+        Player player = Services.Get<IPlayerService>().Current;
         return player != null ? player.Equipment : null;
     }
 
@@ -411,7 +411,7 @@ public static class ItemActionFactory
 
         if (item == null) return false;
 
-        Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+        Player player = Services.Get<IPlayerService>().Current;
         if (player == null) return false;
 
         equip = player.Equipment;

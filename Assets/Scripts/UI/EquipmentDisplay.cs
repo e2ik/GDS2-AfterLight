@@ -150,7 +150,7 @@ public class EquipmentDisplay : MonoBehaviour
 
     private static PrimaryGemInstance FindPrimaryInstance(PrimaryGemBehaviourDefinition def)
     {
-        Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+        Player player = Services.Get<IPlayerService>().Current;
         PlayerInventoryManager inventory = player != null ? player.Inventory : null;
         if (inventory == null || inventory.currentInventory == null || inventory.currentInventory.PrimaryGems == null) return null;
 

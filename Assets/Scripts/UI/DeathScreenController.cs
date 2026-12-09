@@ -4,22 +4,28 @@ public class DeathScreenController : MonoBehaviour
 {
     public void OnRespawnClicked()
     {
-        PlayerStats playerStats = FindFirstObjectByType<PlayerStats>();
+        if (!Services.TryGet<IPlayerService>(out IPlayerService players) || players.Current == null)
+        {
+            Debug.LogWarning("[DeathScreenController] No player registered; cannot respawn.");
+            return;
+        }
+
+        PlayerStats playerStats = players.Current.Stats;
         if (playerStats != null)
         {
             playerStats.OnRespawnButtonPressed();
         }
         else
         {
-            Debug.LogWarning("[DeathScreenController] No PlayerStats found in scene; cannot respawn.");
+            Debug.LogWarning("[DeathScreenController] Player has no PlayerStats component; cannot respawn.");
         }
     }
 
     public void OnReturnToTitleClicked()
     {
-        if (GameManager.Instance != null)
+        if (Services.TryGet(out IGameFlowService flow))
         {
-            GameManager.Instance.ReturnToTitle();
+            flow.ReturnToTitle();
         }
     }
 }

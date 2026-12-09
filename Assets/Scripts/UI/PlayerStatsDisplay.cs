@@ -42,7 +42,7 @@ public class PlayerStatsDisplay : MonoBehaviour
     {
         if (playerStats == null)
         {
-            Player player = Object.FindFirstObjectByType<Player>();
+            Player player = Services.Get<IPlayerService>().Current;
             if (player != null)
             {
                 RegisterPlayer(player);
@@ -98,7 +98,7 @@ public class PlayerStatsDisplay : MonoBehaviour
     {
         if (playerStats == null)
         {
-            Player player = Object.FindFirstObjectByType<Player>();
+            Player player = Services.Get<IPlayerService>().Current;
             if (player == null) return;
             RegisterPlayer(player);
             return;
@@ -146,7 +146,7 @@ public class PlayerStatsDisplay : MonoBehaviour
     {
         CacheBaseColors();
 
-        bool useRarity = colorByAverageRarity && equipmentManager != null && GameManager.Instance != null;
+        bool useRarity = colorByAverageRarity && equipmentManager != null && Services.TryGet<IGameConfigService>(out _);
 
         ApplyColor(attackText, attackBaseColor, useRarity ? CollectAttackRarities() : null);
         ApplyColor(defenseText, defenseBaseColor, useRarity ? CollectDefenseRarities() : null);
@@ -164,7 +164,13 @@ public class PlayerStatsDisplay : MonoBehaviour
             return;
         }
 
-        text.color = GameManager.Instance.GetRarityColor(AverageRarity(rarities));
+        if (!Services.TryGet(out IGameConfigService cfg))
+        {
+            text.color = baseColor;
+            return;
+        }
+
+        text.color = cfg.GetRarityColor(AverageRarity(rarities));
     }
 
     private static ERarity AverageRarity(List<ERarity> rarities)

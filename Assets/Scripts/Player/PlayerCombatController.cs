@@ -62,6 +62,9 @@ public class PlayerCombatController : MonoBehaviour
     [SerializeField] private bool blockAttacksThroughWalls = true;
     [SerializeField] private LayerMask attackBlockMask;
     private readonly RaycastHit2D[] attackBlockHits = new RaycastHit2D[8];
+    private static readonly Collider2D[] attackCircleHits = new Collider2D[32];
+    private static readonly Collider2D[] attackBoxHits = new Collider2D[32];
+    private static readonly List<Collider2D> hitColliders = new List<Collider2D>();
     [SerializeField] private float attackDuration = 0.3f;
     [SerializeField] private float attackCoolDown = 0.2f;
     [SerializeField] private float attackBufferTime = 0.15f;
@@ -119,7 +122,7 @@ public class PlayerCombatController : MonoBehaviour
     private HashSet<EnemyHealth> enemiesHitThisAttack = new HashSet<EnemyHealth>();
 
     [Header("Skill Settings")]
-    private static bool skillMeterAlwaysFull => GameManager.Instance != null && GameManager.Instance.SkillMeterAlwaysFull;
+    private static bool skillMeterAlwaysFull => Services.TryGet(out IGameConfigService cfg) && cfg.SkillMeterAlwaysFull;
     [SerializeField] private float skillCoolDown = 0.2f;
     [SerializeField] private float chargingSkillMinDur = 0.4f;
     [SerializeField] private float chargingSkillMaxDur = 1.5f;
@@ -170,6 +173,8 @@ public class PlayerCombatController : MonoBehaviour
     private bool isSkilling;
     private bool skillButtonHeld;
     private bool isChargingSkill;
+    private bool chargePhysicsActive;
+    private bool skillGravityZeroActive;
     private float chargingSkillTimer;
     private bool skillFiredThisHold;
     private SkillExecutionType activeSkillExecutionType;
@@ -194,6 +199,8 @@ public class PlayerCombatController : MonoBehaviour
     public float HeldSkillRamp => heldRampStartTime < 0f ? 0f : Mathf.Clamp01((Time.time - heldRampStartTime) / heldSkillRampDuration);
     public float HeldSkillTickMultiplier => Mathf.Lerp(1f, heldSkillFastestTickMultiplier, HeldSkillRamp);
     public bool IsChargeInputHeld => isChargingSkill;
+    public bool IsChargePhysicsActive => chargePhysicsActive;
+    public bool IsSkillPhysicsLocked => chargePhysicsActive || skillGravityZeroActive;
     public string CurrentSkillGemName { get; private set; }
     public float ChargingSkillTimer => chargingSkillTimer;
     public float ChargingSkillMaxDur => chargingSkillMaxDur;
@@ -223,7 +230,6 @@ public class PlayerCombatController : MonoBehaviour
     public event Action<float, float> OnEnergyChanged;
     public event Action OnParrySuccess;
     public event Action<float> OnGemEnergyGained;
-    public static event Action<PlayerCombatController, float> AnyGemEnergyGained;
 
     private void RaiseEnergyChanged() => OnEnergyChanged?.Invoke(SkillMeter, 1f);
 
@@ -239,6 +245,14 @@ public class PlayerCombatController : MonoBehaviour
         {
             player.Stats.OnDamageTaken -= ResetCounterStacks;
             player.Stats.OnDamageTaken += ResetCounterStacks;
+            player.Stats.OnDied -= HandlePlayerDied;
+            player.Stats.OnDied += HandlePlayerDied;
+        }
+
+        if (player != null && player.Animation != null)
+        {
+            player.Animation.SkillAnimationEnded -= HandleSkillAnimationEnded;
+            player.Animation.SkillAnimationEnded += HandleSkillAnimationEnded;
         }
 
         if (skillMeterAlwaysFull) SkillMeter = 1f;
@@ -303,9 +317,9 @@ public class PlayerCombatController : MonoBehaviour
         {
             if (chargingSkillTimer >= skillHoldThreshold)
             {
-                if (!movement.IsChargingSkill)
+                if (!chargePhysicsActive)
                 {
-                    movement.SetSkillCharging(true);
+                    SetChargePhysics(true);
                 }
 
                 SingleSkillChargeCost();
@@ -401,11 +415,16 @@ public class PlayerCombatController : MonoBehaviour
             }
         }
 
-        if (isAttacking || isSkilling || isChargingSkill || player.Controller.IsDashing)
+        if (player.StateMachine.IsPerformingAction)
             ResetPassiveEnergyTimer();
         if (passiveEnergyRecoveryTimer <= 0f && SkillMeter < passiveEnergyCap)
             ChargeSkillMeter(Mathf.Min(Time.deltaTime * passiveEnergyRegenMult, passiveEnergyCap - SkillMeter));
     }
+
+    // Shared gate: true while the player is occupied by another system
+    // (healing, plunge, UI lock, climbing) and new action input must be ignored.
+    private bool ActionInputBlocked =>
+        movement.IsHealing || isPlunging || movement.IsUILocked || movement.IsClimbing;
 
     private bool CanActBase()
     {
@@ -421,7 +440,7 @@ public class PlayerCombatController : MonoBehaviour
     private bool CanAct()
     {
         return CanActBase()
-               && !movement.IsChargingSkill
+               && !chargePhysicsActive
                && !isChargingSkill
                && !movement.IsNeutralDash;
     }
@@ -438,7 +457,7 @@ public class PlayerCombatController : MonoBehaviour
         && !movement.IsWallSliding
         && !movement.IsClimbing
         && !movement.IsBouncing
-        && !movement.IsChargingSkill
+        && !chargePhysicsActive
         && !isAttacking
         && !comboQueued
         && attackBufferTimer <= 0f
@@ -662,11 +681,18 @@ public class PlayerCombatController : MonoBehaviour
             attackRange = Vector2.one * lastAttackRadius * 2f;
             lastAttackWasCircle = true;
 
-            Collider2D[] enemiesAround = Physics2D.OverlapCircleAll(attackCenter, lastAttackRadius, enemyLayer);
-            if (enemiesAround.Length > 0)
+            ContactFilter2D filter = new ContactFilter2D { useTriggers = true, useLayerMask = true, layerMask = enemyLayer };
+            int circleCount = Physics2D.OverlapCircle(attackCenter, lastAttackRadius, filter, attackCircleHits);
+            if (circleCount > 0)
             {
                 AttackContext context = player.Equipment.GetModifiedAttackContext(isAttack: true);
-                HitEnemy(enemiesAround, context);
+                hitColliders.Clear();
+                for (int i = 0; i < circleCount; i++)
+                {
+                    Collider2D col = attackCircleHits[i];
+                    if (col != null) hitColliders.Add(col);
+                }
+                HitEnemy(hitColliders, context);
             }
         }
         else if (attackDir != Vector2.down)
@@ -681,11 +707,18 @@ public class PlayerCombatController : MonoBehaviour
             ClampAttackToBodyBottom();
             if (isHorizontal) ClampAttackToBodyTop();
 
-            Collider2D[] enemiesInRange = Physics2D.OverlapBoxAll(attackCenter, attackRange, 0f, enemyLayer);
-            if (enemiesInRange.Length > 0)
+            ContactFilter2D filter = new ContactFilter2D { useTriggers = true, useLayerMask = true, layerMask = enemyLayer };
+            int boxCount = Physics2D.OverlapBox(attackCenter, attackRange, 0f, filter, attackBoxHits);
+            if (boxCount > 0)
             {
                 AttackContext context = player.Equipment.GetModifiedAttackContext(isAttack: true);
-                HitEnemy(enemiesInRange, context);
+                hitColliders.Clear();
+                for (int i = 0; i < boxCount; i++)
+                {
+                    Collider2D col = attackBoxHits[i];
+                    if (col != null) hitColliders.Add(col);
+                }
+                HitEnemy(hitColliders, context);
             }
         }
         else
@@ -727,9 +760,9 @@ public class PlayerCombatController : MonoBehaviour
             attackCenter = (Vector2)attackOrigin.position + Vector2.down * (weaponRange * 0.5f);
             Collider2D[] enemiesInRange = Physics2D.OverlapBoxAll(attackCenter, attackRange, 0f, enemyLayer);
 
-            Collider2D[] validHurtboxes = FilterHurtboxes(enemiesInRange);
+            List<Collider2D> validHurtboxes = FilterHurtboxes(enemiesInRange);
 
-            if (validHurtboxes.Length > 0)
+            if (validHurtboxes.Count > 0)
             {
                 isPlunging = false;
                 PlungeHitCount++;
@@ -828,7 +861,7 @@ public class PlayerCombatController : MonoBehaviour
                || col.GetComponentInParent<AirOnlyCollisionPlatform>() != null;
     }
 
-    private Collider2D[] FilterHurtboxes(Collider2D[] colliders)
+    private List<Collider2D> FilterHurtboxes(Collider2D[] colliders)
     {
         List<Collider2D> valid = new List<Collider2D>();
         foreach (var col in colliders)
@@ -838,16 +871,16 @@ public class PlayerCombatController : MonoBehaviour
                 valid.Add(col);
             }
         }
-        return valid.ToArray();
+        return valid;
     }
 
-    private Vector2 GetClosestBouncePoint(Collider2D[] enemiesInRange)
+    private Vector2 GetClosestBouncePoint(List<Collider2D> enemiesInRange)
     {
         Vector2 origin = attackCenter;
         Vector2 closest = enemiesInRange[0].transform.position;
         float closestDist = ((Vector2)enemiesInRange[0].transform.position - origin).sqrMagnitude;
 
-        for (int i = 1; i < enemiesInRange.Length; i++)
+        for (int i = 1; i < enemiesInRange.Count; i++)
         {
             float dist = ((Vector2)enemiesInRange[i].transform.position - origin).sqrMagnitude;
             if (dist < closestDist)
@@ -882,7 +915,7 @@ public class PlayerCombatController : MonoBehaviour
         return comboDamageMultipliers[multiplierIndex];
     }
 
-    private void HitEnemy(Collider2D[] enemiesInRange, AttackContext context, float plungeDmgMult = 0f)
+    private void HitEnemy(List<Collider2D> enemiesInRange, AttackContext context, float plungeDmgMult = 0f)
     {
         float sharedMultiplier = GetComboMultiplier() * (1f + GetAttackModifierBonus());
         context.IsComboFinisher = plungeDmgMult <= 0f && currentComboIndex >= maxComboCount;
@@ -1012,7 +1045,7 @@ public class PlayerCombatController : MonoBehaviour
 
         if (specialDef == null)
         {
-            movement.SetSkillCharging(false);
+            SetChargePhysics(false);
             return;
         }
 
@@ -1030,11 +1063,11 @@ public class PlayerCombatController : MonoBehaviour
             chargeDamageMultiplier = Mathf.Lerp(1f, fullChargeDamageMultiplier, chargeRatio);
         }
 
-        movement.SetSkillCharging(false);
+        SetChargePhysics(false);
 
         if (specialDef.SkillExecutionType != SkillExecutionType.Held)
         {
-            movement.SetSkillGravityZero(true);
+            SetSkillGravityZero(true);
         }
 
         if (specialDef.SkillExecutionType == SkillExecutionType.Held)
@@ -1131,7 +1164,7 @@ public class PlayerCombatController : MonoBehaviour
         isSkilling = isChargingSkill = skillButtonHeld = false;
         heldRampStartTime = -1f;
         CurrentSkillGemName = string.Empty;
-        movement.SetSkillGravityZero(false);
+        SetSkillGravityZero(false);
         StopChargingSound();
     }
 
@@ -1150,8 +1183,8 @@ public class PlayerCombatController : MonoBehaviour
         CancelInvoke(nameof(AutoFireAtMaxCharge));
         StopChargingSound();
 
-        movement.SetSkillCharging(false);
-        movement.SetSkillGravityZero(false);
+        SetChargePhysics(false);
+        SetSkillGravityZero(false);
     }
 
     #endregion
@@ -1211,8 +1244,11 @@ public class PlayerCombatController : MonoBehaviour
 
     public void CheckEnergyChargePassive(bool isAttack, AttackContext context)
     {
-        if ((player.Equipment.SecondaryGem.Type == SGemType.Attack && isAttack)
-            || player.Equipment.SecondaryGem.Type == SGemType.Skill && !isAttack)
+        SecondaryGemInstance gem = player != null && player.Equipment != null ? player.Equipment.SecondaryGem : null;
+        if (gem == null || string.IsNullOrEmpty(gem.InstTemplateID)) return;
+
+        if ((gem.Type == SGemType.Attack && isAttack)
+            || gem.Type == SGemType.Skill && !isAttack)
         {
             GainGemEnergy(context.ChargeAmount);
         }
@@ -1224,7 +1260,7 @@ public class PlayerCombatController : MonoBehaviour
 
         ChargeSkillMeter(amount);
         OnGemEnergyGained?.Invoke(amount);
-        AnyGemEnergyGained?.Invoke(this, amount);
+        Services.Get<EventBus>().Publish(new GemEnergyGained(this, amount));
     }
 
     public bool CanParryHeavy
@@ -1322,13 +1358,13 @@ public class PlayerCombatController : MonoBehaviour
 
     public void OnParry()
     {
-        if (movement.IsHealing || isPlunging || movement.IsUILocked || movement.IsClimbing) return;
+        if (ActionInputBlocked) return;
         parryBufferTimer = parryBufferTime;
     }
 
     public void OnAttack()
     {
-        if (movement.IsHealing || isChargingSkill || isPlunging || movement.IsUILocked || movement.IsClimbing) return;
+        if (ActionInputBlocked || isChargingSkill) return;
 
         if (IsParrying)
         {
@@ -1359,8 +1395,7 @@ public class PlayerCombatController : MonoBehaviour
 
         if (value.isPressed)
         {
-            if (movement.IsHealing || isPlunging || movement.IsUILocked || movement.IsClimbing) return;
-            if (movement.IsWallSliding) return;
+            if (ActionInputBlocked || movement.IsWallSliding) return;
             if (specialDef == null) return;
 
             RefundChargeCost();
@@ -1447,10 +1482,24 @@ public class PlayerCombatController : MonoBehaviour
 
     private void StopChargingPhysics()
     {
-        movement.SetSkillCharging(false);
+        SetChargePhysics(false);
         CancelInvoke(nameof(AutoFireAtMaxCharge));
         StopChargingSound();
     }
+
+    private void SetChargePhysics(bool active)
+    {
+        chargePhysicsActive = active;
+        RefreshGravityLock();
+    }
+
+    private void SetSkillGravityZero(bool active)
+    {
+        skillGravityZeroActive = active;
+        RefreshGravityLock();
+    }
+
+    private void RefreshGravityLock() => movement.SetGravityZeroLock(chargePhysicsActive || skillGravityZeroActive);
 
     private void StopChargingSound()
     {
@@ -1494,7 +1543,26 @@ public class PlayerCombatController : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (player != null && player.Stats != null) player.Stats.OnDamageTaken -= ResetCounterStacks;
+        if (player != null && player.Stats != null)
+        {
+            player.Stats.OnDamageTaken -= ResetCounterStacks;
+            player.Stats.OnDied -= HandlePlayerDied;
+        }
+
+        if (player != null && player.Animation != null)
+            player.Animation.SkillAnimationEnded -= HandleSkillAnimationEnded;
+    }
+
+    private void HandlePlayerDied()
+    {
+        ForceCancelAttack();
+        CancelParry();
+        EndSkill();
+    }
+
+    private void HandleSkillAnimationEnded()
+    {
+        EndSkill();
     }
 
     private void OnDrawGizmosSelected()

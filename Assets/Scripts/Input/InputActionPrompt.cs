@@ -51,14 +51,14 @@ public class InputActionPrompt : MonoBehaviour, IPointerClickHandler
 
     private void OnEnable()
     {
-        InputManager.OnDeviceChanged += HandleDeviceChanged;
+        if (Services.TryGet(out EventBus bus)) bus.Subscribe<DeviceChanged>(HandleDeviceChanged);
         InputSystem.onActionChange += HandleActionChange;
         Refresh();
     }
 
     private void OnDisable()
     {
-        InputManager.OnDeviceChanged -= HandleDeviceChanged;
+        if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<DeviceChanged>(HandleDeviceChanged);
         InputSystem.onActionChange -= HandleActionChange;
         clickRoutine = null;
     }
@@ -242,7 +242,7 @@ public class InputActionPrompt : MonoBehaviour, IPointerClickHandler
         Refresh();
     }
 
-    private void HandleDeviceChanged(InputDeviceType device) => Refresh();
+    private void HandleDeviceChanged(DeviceChanged evt) => Refresh();
 
     private void HandleActionChange(object obj, InputActionChange change)
     {

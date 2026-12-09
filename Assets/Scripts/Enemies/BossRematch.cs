@@ -24,7 +24,7 @@ public class BossRematch : MonoBehaviour, IInteractable
         get
         {
             if (!requireGrounded) return true;
-            Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+            Player player = Services.Get<IPlayerService>().Current;
             return player == null || player.Controller == null || player.Controller.IsGrounded;
         }
     }

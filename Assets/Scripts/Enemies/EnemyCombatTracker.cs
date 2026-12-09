@@ -34,9 +34,9 @@ namespace Enemies
             if (!_targetingEnemies.Add(enemy)) return;
             
             if(wasEmpty)
-                MusicManager.Instance?.SetTargetIntensity(0.8f);
+                Services.Get<IMusicService>().SetTargetIntensity(0.8f);
             else
-                MusicManager.AddIntensity(0.1f);
+                Services.Get<IMusicService>().AddIntensity(0.1f);
         }
 
         public static void EnemyStoppedTargeting(Enemy enemy)
@@ -44,7 +44,7 @@ namespace Enemies
             if (!_targetingEnemies.Remove(enemy)) return;
 
             if (_targetingEnemies.Count == 0)
-                MusicManager.Instance?.SetTargetIntensity(0.5f);
+                Services.Get<IMusicService>().SetTargetIntensity(0.5f);
         }
 
         public static int CollectUnengagedOnScreen(Camera cam, List<Enemy> results)

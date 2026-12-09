@@ -12,6 +12,7 @@ namespace Enemies
         private static readonly Dictionary<Rigidbody2D, Collider2D[]> bodyColliderCache = new();
         private static readonly Dictionary<Transform, Collider2D> hurtBoxCache = new();
         private static readonly List<Collider2D> attachedBuffer = new();
+        private static readonly RaycastHit2D[] castBuffer = new RaycastHit2D[32];
 
         public static bool IsBlocked(EnemyContext ctx, int dir)
             => IsBlocked(ctx, dir, ctx.GroundMask, ctx.EdgeCheckDistance, ctx.GroundCheckDepth, ctx.WallCheckDistance, ctx.WallCheckHeight);
@@ -100,9 +101,11 @@ namespace Enemies
             closest = default;
             bool found = false;
 
-            RaycastHit2D[] hits = Physics2D.RaycastAll(origin, direction, distance, mask);
-            foreach (RaycastHit2D hit in hits)
+            ContactFilter2D filter = new ContactFilter2D { useTriggers = true, useLayerMask = true, layerMask = mask };
+            int hitCount = Physics2D.Raycast(origin, direction, filter, castBuffer, distance);
+            for (int i = 0; i < hitCount; i++)
             {
+                RaycastHit2D hit = castBuffer[i];
                 if (hit.collider == null || hit.collider.isTrigger) continue;
                 if (ctx.Body != null && hit.rigidbody == ctx.Body) continue;
 

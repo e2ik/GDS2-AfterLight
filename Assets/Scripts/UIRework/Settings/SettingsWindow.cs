@@ -92,11 +92,10 @@ namespace GameUI
             selectable.navigation = new Navigation { mode = Navigation.Mode.None };
         }
 
-        private bool CanSwitchTabs =>
-            IsOpen
-            && !RebindButton.AnyRebinding
-            && UIManager.Instance != null
-            && UIManager.Instance.IsTopmost(this);
+        private bool CanSwitchTabs
+        {
+            get { return IsOpen && !RebindButton.AnyRebinding && Services.TryGet(out IUIService ui) && ui.IsTopmost(this); }
+        }
 
         private void HandlePreviousTab(InputAction.CallbackContext _)
         {
@@ -233,7 +232,7 @@ namespace GameUI
         private void HandleBackClicked()
         {
             UISFX.PlayClick();
-            UIManager.Instance.Close(this);
+            Services.Get<IUIService>().Close(this);
         }
 
         public void ResetAudioToDefault()

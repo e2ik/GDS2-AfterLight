@@ -41,7 +41,7 @@ public class LootRarityZone : MonoBehaviour
     {
         if (rolledItem == null || worseThanOwnedNoDropChance <= 0f) return false;
 
-        Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+        Player player = Services.Get<IPlayerService>().Current;
         if (player == null) return false;
 
         if (!ItemActionFactory.IsWorseThanOwned(rolledItem, player.Inventory, player.Equipment)) return false;

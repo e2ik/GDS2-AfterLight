@@ -41,7 +41,7 @@ namespace Enemies
         {
             if (evaluated) return multiplier;
 
-            Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+            Player player = Services.Get<IPlayerService>().Current;
             if (player == null || player.Stats == null) return 1f;
 
             float hitDamage = player.Stats.GetPotentialHitDamage(out float bestAttack, out WeaponInstance bestWeapon);

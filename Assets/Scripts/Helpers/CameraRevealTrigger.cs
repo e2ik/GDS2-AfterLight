@@ -23,7 +23,7 @@ public class CameraRevealTrigger : MonoBehaviour
     [Tooltip("If off, this trigger only ever fires once — and stays fired even across a scene reload, for the rest of this play session. If on, it can fire again on a later re-entry.")]
     [SerializeField] private bool canRetrigger = false;
 
-    [Tooltip("Only used in Temporary mode, since it has a natural release point. In LockCamera mode this is intentionally not applied here — freezing the player indefinitely with no guaranteed unlock would be a footgun, so if you need the player held during a permanent lock, manage that from whatever system calls ReturnCameraToNormal().")]
+    [Tooltip("Only used in Temporary mode, since it has a natural release point. In LockCamera mode this is intentionally not applied here — freezing the player indefinitely with no guaranteed unlock would be a footgun, so if you need the player held during a permanent lock, manage that from whatever system restores normal camera follow.")]
     [SerializeField] private bool shouldLockPlayer = false;
 
     [SerializeField] private bool releaseLockOnReenter = false;
@@ -69,7 +69,7 @@ public class CameraRevealTrigger : MonoBehaviour
             Player leavingPlayer = ResolvePlayer(other);
             if (leavingPlayer != null && leavingPlayer.Controller != null) leavingPlayer.Controller.CancelScriptedWalk();
 
-            CameraFollow2D releaseCam = FindFirstObjectByType<CameraFollow2D>();
+            CameraFollow2D releaseCam = Services.Get<ICameraService>().Current;
             if (releaseCam != null) releaseCam.ReturnToNormalFollow();
             return;
         }
@@ -81,7 +81,7 @@ public class CameraRevealTrigger : MonoBehaviour
             return;
         }
 
-        CameraFollow2D cam = FindFirstObjectByType<CameraFollow2D>();
+        CameraFollow2D cam = Services.Get<ICameraService>().Current;
         if (cam == null) return;
 
         if (mode == RevealTriggerMode.Temporary)

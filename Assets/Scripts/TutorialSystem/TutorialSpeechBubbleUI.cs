@@ -72,7 +72,7 @@ namespace Tutorial
             cachedCamera = Camera.main;
             if (cachedCamera == null)
             {
-                var follow = FindFirstObjectByType<CameraFollow2D>();
+                var follow = Services.Get<ICameraService>().Current;
                 if (follow != null)
                 {
                     cachedCamera = follow.GetComponent<Camera>();

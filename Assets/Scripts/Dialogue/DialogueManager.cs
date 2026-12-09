@@ -5,10 +5,8 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-public class DialogueManager : MonoBehaviour
+public class DialogueManager : MonoBehaviour, IDialogueService
 {
-    public static DialogueManager Instance { get; private set; }
-
     [Header("UI References")]
     [SerializeField] private GameObject dialoguePanel;
     [SerializeField] private Image characterPortrait;
@@ -101,15 +99,23 @@ public class DialogueManager : MonoBehaviour
     public bool IsDialogueActive { get; private set; }
     public NPCDialogue CurrentNPC => currentNPC;
 
+    public bool IsAvailable => true;
+
+    private void OnDestroy()
+    {
+        if (Services.TryGet(out IDialogueService current) && ReferenceEquals(current, this))
+            Services.Register<IDialogueService>(NullDialogueService.Instance);
+    }
+
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (Services.TryGet(out IDialogueService existing) && existing is DialogueManager other && other != null && other != this)
         {
             Destroy(gameObject);
             return;
         }
 
-        Instance = this;
+        Services.Register<IDialogueService>(this);
 
         if (dialoguePanelRect == null && dialoguePanel != null)
         {

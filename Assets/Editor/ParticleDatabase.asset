@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c9de58a5817300d478f834ab3ab7a05c, type: 3}
+  m_Name: ParticleDatabase
+  m_EditorClassIdentifier: Assembly-CSharp-Editor::ParticleDatabaseAsset
+  entries:
+  - key: spark
+    prefab: {fileID: 525218031157934298, guid: cfe360f1890206848aabc05b477a7387, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0
+  - key: anticipation
+    prefab: {fileID: 5497425098577746589, guid: 3ad1cec5f40777c4d9ea4e8d04c257ba, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0
+  - key: JumpDust
+    prefab: {fileID: 3808574646349885763, guid: d654844c7ca7a4028a99627c117d2f50, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0
+  - key: PlayerHit
+    prefab: {fileID: 4761495741035824944, guid: a2d56de8ab6424f38a73fcc0b18c599a, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0
+  - key: EnemyHit
+    prefab: {fileID: 4761495741035824944, guid: 2bffe2055451b4272ad83de75b03a780, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0
+  - key: TurnDust
+    prefab: {fileID: 7942674913948366880, guid: cd7cbe25b8ad547008de42f07f2ec482, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0
+  - key: ProjectileExplode
+    prefab: {fileID: 5497425098577746589, guid: 6679b307d9c79084b8e7c2bd601a4d4f, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0
+  - key: FastTravel
+    prefab: {fileID: 7942674913948366880, guid: 081d2c84a0d2a4477ba80868242216b5, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0
+  - key: SwordAOE
+    prefab: {fileID: 7942674913948366880, guid: d61bcd65a54e2455cb38c76d9dea061b, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0
+  - key: DustDashEffect
+    prefab: {fileID: 7942674913948366880, guid: 2eceff67d1d024141bdf3a1aaa66715d, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0
+  - key: Aggro
+    prefab: {fileID: 5497425098577746589, guid: 7661e10a0781fa84197669d5e61189a3, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0
+  - key: wallspark
+    prefab: {fileID: 7942674913948366880, guid: 9c28599bc54ffe841922d29602112228, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0
+  - key: splash
+    prefab: {fileID: 2359786052023973350, guid: f301e48b1d0f7e94b9ed01a2ba2525a8, type: 3}
+    initialPoolSize: 1
+    maxPoolSize: 0

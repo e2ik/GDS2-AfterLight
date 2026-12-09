@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 using Tutorial;
 using Enemies;
 
-public class GameManager : MonoBehaviour
+public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService, IGameFlowService
 {
     public static GameManager Instance { get; private set; }
 
@@ -50,7 +50,6 @@ public class GameManager : MonoBehaviour
 
     [Header("References")]
     [SerializeField] private WorldMapStateSO worldMapState;
-    [SerializeField] private SaveManager saveManager;
     [SerializeField] private float startupFadeDuration = 0.5f;
     [SerializeField] private float respawnFadeDuration = 0.5f;
 
@@ -76,8 +75,7 @@ public class GameManager : MonoBehaviour
     public RarityWeights DefaultRarityOdds => defaultRarityOdds;
 
     private GameObject _playerInstance;
-    private Player player;
-    public Player Player { get => player; }
+    public Player Player => Services.Get<IPlayerService>().Current;
 
     [Header("Dev Tools")]
     [SerializeField] private InputActionReference unlockAllFastTravelAction;
@@ -87,11 +85,13 @@ public class GameManager : MonoBehaviour
     [SerializeField] private bool spawnAllLegendaries = false;
     [SerializeField] private bool skillMeterAlwaysFull = false;
     [SerializeField] private bool godMode = false;
+    [SerializeField] private bool preventPlayerDeath = false;
 
     public bool TutorialsDisabled => disableTutorials;
     public bool OneHitKillEnemies => oneHitKillEnemies;
     public bool SkillMeterAlwaysFull => skillMeterAlwaysFull;
     public bool GodMode => godMode;
+    public bool PreventPlayerDeath => preventPlayerDeath;
 
     [Header("Enemy Attack Cap")]
     [SerializeField, Min(0)] private int maxConcurrentAttackers = 2;
@@ -120,6 +120,9 @@ public class GameManager : MonoBehaviour
         }
 
         Instance = this;
+        Services.Register<IGameStateService>(this);
+        Services.Register<IGameConfigService>(this);
+        Services.Register<IGameFlowService>(this);
         DontDestroyOnLoad(gameObject);
         SceneManager.sceneLoaded += HandleSceneLoaded;
 
@@ -132,9 +135,9 @@ public class GameManager : MonoBehaviour
         SpawnBackground();
     }
 
-    private SaveManager GetSaveManager()
+    private ISaveService GetSaveManager()
     {
-        return saveManager != null ? saveManager : SaveManager.Instance;
+        return Services.Get<ISaveService>();
     }
 
 
@@ -169,21 +172,11 @@ public class GameManager : MonoBehaviour
 
     #endregion
 
-    #region Camera
-
-    public void ReturnCameraToNormal(System.Action onReturnComplete = null)
-    {
-        CameraFollow2D cam = FindFirstObjectByType<CameraFollow2D>();
-        cam?.ReturnToNormalFollow(onReturnComplete);
-    }
-
-    #endregion
-
     #region Dev Tools
 
     private void Update()
     {
-        if (spawnAllLegendaries && player != null && player.Inventory != null)
+        if (spawnAllLegendaries && Player != null && Player.Inventory != null)
         {
             spawnAllLegendaries = false;
             SpawnAllLegendaries();
@@ -192,9 +185,9 @@ public class GameManager : MonoBehaviour
 
     public void SpawnAllLegendaries()
     {
-        if (player == null || player.Inventory == null) return;
+        if (Player == null || Player.Inventory == null) return;
 
-        PlayerInventoryManager inventory = player.Inventory;
+        PlayerInventoryManager inventory = Player.Inventory;
         int count = 0;
 
         if (GameDatabase.WeaponTemplateDB != null && GameDatabase.WeaponTemplateDB.weaponTemplates != null)
@@ -277,9 +270,9 @@ public class GameManager : MonoBehaviour
             case GameState.Game:
                 Time.timeScale = 1f;
 
-                if (player != null && player.Controller != null)
+                if (Player != null && Player.Controller != null)
                 {
-                    player.Controller.FreezeMovement(false);
+                    Player.Controller.FreezeMovement(false);
                 }
                 break;
         }
@@ -320,8 +313,8 @@ public class GameManager : MonoBehaviour
         GameObject previousSelection = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
         if (eventSystem != null) eventSystem.enabled = false;
 
-        if (FadeCanvasController.Instance != null)
-            yield return FadeCanvasController.Instance.FadeOut(creditsFadeDuration);
+        if (Services.Get<IFadeService>().IsAvailable)
+            yield return Services.Get<IFadeService>().FadeOut(creditsFadeDuration);
 
         List<CanvasGroup> hiddenGroups = new List<CanvasGroup>();
         List<float> hiddenAlphas = new List<float>();
@@ -335,8 +328,8 @@ public class GameManager : MonoBehaviour
         for (int i = 0; i < hiddenGroups.Count; i++)
             if (hiddenGroups[i] != null) hiddenGroups[i].alpha = hiddenAlphas[i];
 
-        if (!returningToTitle && FadeCanvasController.Instance != null)
-            yield return FadeCanvasController.Instance.FadeIn(creditsFadeDuration);
+        if (!returningToTitle && Services.Get<IFadeService>().IsAvailable)
+            yield return Services.Get<IFadeService>().FadeIn(creditsFadeDuration);
 
         if (eventSystem != null)
         {
@@ -378,10 +371,10 @@ public class GameManager : MonoBehaviour
     {
         CreditsOpen = true;
         CreditsFromTitle = false;
-        SaveManager.Instance?.CommitToDisk();
+        Services.Get<ISaveService>().CommitToDisk();
 
-        if (FadeCanvasController.Instance != null)
-            yield return FadeCanvasController.Instance.FadeOut(creditsFadeDuration);
+        if (Services.Get<IFadeService>().IsAvailable)
+            yield return Services.Get<IFadeService>().FadeOut(creditsFadeDuration);
 
         SetState(GameState.Title);
 
@@ -389,7 +382,7 @@ public class GameManager : MonoBehaviour
         {
             Destroy(_playerInstance);
             _playerInstance = null;
-            player = null;
+            Services.Get<IPlayerService>().Unregister(Player);
         }
 
         AsyncOperation load = SceneManager.LoadSceneAsync(creditsSceneName, LoadSceneMode.Single);
@@ -406,11 +399,11 @@ public class GameManager : MonoBehaviour
         yield return LoadMasterSceneSingle();
         UpdateHudVisibility();
 
-        FadeCanvasController.Instance?.FadeTo(1f, 0f);
+        Services.Get<IFadeService>().FadeTo(1f, 0f);
 
         if (WillPlayIntroCutscene()) CutscenePlayer.Instance.SetCutsceneUIHidden(true);
 
-        if (WorldStreamer.Instance != null) yield return WorldStreamer.Instance.PreloadScenes();
+        if (Services.TryGet(out IWorldStreamService streamer)) yield return streamer.PreloadScenes();
 
         yield return PlayIntroCutscene();
         
@@ -423,20 +416,17 @@ public class GameManager : MonoBehaviour
         ClearPlayerInventory();
         ClearPlayerEquipment();
 
-        player.Equipment.RegisterInspectorAssignedStartingGear();
+        Player.Equipment.RegisterInspectorAssignedStartingGear();
 
-        SaveManager targetSaveManager = GetSaveManager();
-        if (targetSaveManager != null)
-        {
-            targetSaveManager.CreateNewSaveData();
-        }
+        ISaveService targetSaveManager = GetSaveManager();
+        targetSaveManager.CreateNewSaveData();
 
         if (worldMapState != null)
         {
             worldMapState.ResetState();
         }
 
-        FastTravelManager.Instance?.ClearLastVisitedNode();
+        if (Services.TryGet(out IFastTravelService fastTravel)) fastTravel.ClearLastVisitedNode();
 
         CameraRevealTrigger.ClearSessionTriggers();
 
@@ -448,14 +438,13 @@ public class GameManager : MonoBehaviour
 
         PlacePlayerAtAnchor(defaultSpawnAnchorID);
 
-        if (targetSaveManager != null)
-            targetSaveManager.SaveProgressAtLocation(defaultStartSceneName, defaultSpawnAnchorID, defaultStartAreaSide);
+        targetSaveManager.SaveProgressAtLocation(defaultStartSceneName, defaultSpawnAnchorID, defaultStartAreaSide);
 
         SetState(GameState.Game);
 
         if (CutscenePlayer.Instance != null) CutscenePlayer.Instance.SetCutsceneUIHidden(false);
 
-        yield return FadeCanvasController.Instance?.FadeIn(startupFadeDuration);
+        yield return Services.Get<IFadeService>().FadeIn(startupFadeDuration);
     }
 
     private IEnumerator LoadGameRoutine()
@@ -463,24 +452,26 @@ public class GameManager : MonoBehaviour
         yield return LoadMasterSceneSingle();
         UpdateHudVisibility();
 
-        FadeCanvasController.Instance?.FadeTo(1f, 0f);
+        Services.Get<IFadeService>().FadeTo(1f, 0f);
 
-        if (WorldStreamer.Instance != null) yield return WorldStreamer.Instance.PreloadScenes();
+        if (Services.TryGet(out IWorldStreamService streamer)) yield return streamer.PreloadScenes();
 
         SpawnPlayer();
 
-        FastTravelManager.Instance?.ClearLastVisitedNode();
+        if (Services.TryGet(out IFastTravelService fastTravel)) fastTravel.ClearLastVisitedNode();
 
         TutorialDirector.Instance?.AbortActiveSequence();
 
-        SaveManager targetSaveManager = GetSaveManager();
-        SaveData data = targetSaveManager != null ? targetSaveManager.LoadGame() : null;
+        SaveData data = GetSaveManager().LoadGame();
 
         if (data == null)
         {
             Debug.LogWarning("[GameManager] No save data found — falling back to new game.");
             TutorialDirector.Instance?.ClearCompletedSequences();
-            MusicManager.Instance?.SetAreaMusicForScene(defaultStartSceneName);
+            ClearPlayerInventory();
+            ClearPlayerEquipment();
+            Player.Equipment.RegisterInspectorAssignedStartingGear();
+            Services.Get<IMusicService>().SetAreaMusicForScene(defaultStartSceneName);
             
             yield return LoadSceneAdditive(defaultStartSceneName);
             yield return null;
@@ -493,7 +484,7 @@ public class GameManager : MonoBehaviour
 
             SetState(GameState.Game);
 
-            yield return FadeCanvasController.Instance?.FadeIn(startupFadeDuration);
+            yield return Services.Get<IFadeService>().FadeIn(startupFadeDuration);
             yield break;
         }
 
@@ -508,7 +499,7 @@ public class GameManager : MonoBehaviour
         string sceneToLoad = hasSavedLocation ? data.progress.lastVisitedSceneName : defaultStartSceneName;
         string anchorToUse = hasSavedLocation ? data.progress.lastSpawnAnchorID : defaultSpawnAnchorID;
 
-        MusicManager.Instance?.SetAreaMusicForScene(sceneToLoad);
+        Services.Get<IMusicService>().SetAreaMusicForScene(sceneToLoad);
         yield return LoadSceneAdditive(sceneToLoad);
         yield return null;
 
@@ -521,7 +512,7 @@ public class GameManager : MonoBehaviour
             FastTravelNodeSO lastNode = FastTravelNodeResolver.GetByID(data.progress.lastInteractedFastTravelID);
             if (lastNode != null)
             {
-                FastTravelManager.Instance?.SetLastInteractedNode(lastNode);
+                if (Services.TryGet(out IFastTravelService travel)) travel.SetLastInteractedNode(lastNode);
             }
             else
             {
@@ -544,7 +535,7 @@ public class GameManager : MonoBehaviour
         if (unlockDynamicMusicOnLoad && hasSavedLocation && !KeepsMusicLocked(anchorToUse))
             MusicIntensityDriver.UnlockIntensity();
 
-        yield return FadeCanvasController.Instance?.FadeIn(startupFadeDuration);
+        yield return Services.Get<IFadeService>().FadeIn(startupFadeDuration);
     }
 
     private bool KeepsMusicLocked(string anchorID)
@@ -568,20 +559,20 @@ public class GameManager : MonoBehaviour
 
     private IEnumerator ReturnToTitleRoutine()
     {
-        SaveManager.Instance?.CommitToDisk();
+        Services.Get<ISaveService>().CommitToDisk();
         returningToTitle = true;
 
-        if (FadeCanvasController.Instance != null)
-            yield return FadeCanvasController.Instance.FadeOut(returnToTitleFadeDuration);
+        if (Services.Get<IFadeService>().IsAvailable)
+            yield return Services.Get<IFadeService>().FadeOut(returnToTitleFadeDuration);
 
         SetState(GameState.Title);
-        MusicManager.Instance?.PlayMenuMusic();
+        Services.Get<IMusicService>().PlayMenuMusic();
 
         if (_playerInstance != null)
         {
             Destroy(_playerInstance);
             _playerInstance = null;
-            player = null;
+            Services.Get<IPlayerService>().Unregister(Player);
         }
 
         AsyncOperation loadTitle = SceneManager.LoadSceneAsync(titleSceneName, LoadSceneMode.Single);
@@ -593,13 +584,19 @@ public class GameManager : MonoBehaviour
         returningToTitle = false;
         CreditsOpen = false;
 
-        if (FadeCanvasController.Instance != null)
-            yield return FadeCanvasController.Instance.FadeIn(returnToTitleFadeDuration);
+        if (Services.Get<IFadeService>().IsAvailable)
+            yield return Services.Get<IFadeService>().FadeIn(returnToTitleFadeDuration);
     }
 
     private void OnDestroy()
     {
-        if (Instance == this) SceneManager.sceneLoaded -= HandleSceneLoaded;
+        if (Instance == this)
+        {
+            SceneManager.sceneLoaded -= HandleSceneLoaded;
+            Services.Unregister<IGameStateService>();
+            Services.Unregister<IGameConfigService>();
+            Services.Unregister<IGameFlowService>();
+        }
     }
 
     private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
@@ -607,7 +604,7 @@ public class GameManager : MonoBehaviour
         if (scene.name != masterSceneName) return;
 
         UpdateHudVisibility();
-        if (currentState != GameState.Game) FadeCanvasController.Instance?.FadeTo(1f, 0f);
+        if (currentState != GameState.Game) Services.Get<IFadeService>().FadeTo(1f, 0f);
     }
 
     private void UpdateHudVisibility()
@@ -633,20 +630,21 @@ public class GameManager : MonoBehaviour
     {
         if (!WillPlayIntroCutscene())
         {
-            MusicManager.Instance?.SetAreaMusicForScene(defaultStartSceneName);
+            Services.Get<IMusicService>().SetAreaMusicForScene(defaultStartSceneName);
             yield break;
         }
 
-        if (MusicManager.Instance != null)
+        IMusicService introMusic = Services.Get<IMusicService>();
+        if (introMusic.IsAvailable)
         {
-            MusicManager.Instance.StopMusicForCutscene();
-            MusicManager.Instance.SetAreaMusicForScene(defaultStartSceneName);
-            yield return new WaitForSecondsRealtime(MusicManager.Instance.StopFadeDuration);
+            introMusic.StopMusicForCutscene();
+            introMusic.SetAreaMusicForScene(defaultStartSceneName);
+            yield return new WaitForSecondsRealtime(introMusic.StopFadeDuration);
         }
 
         yield return CutscenePlayer.Instance.Play(introCutsceneFile);
         
-        MusicManager.Instance?.RestartMusic();
+        Services.Get<IMusicService>().RestartMusic();
     }
 
     #endregion
@@ -672,8 +670,8 @@ public class GameManager : MonoBehaviour
 
     private IEnumerator ForceReloadAndRespawnAtRoutine(string targetScene, string anchorID, AreaSide side, System.Action onComplete)
     {
-        if (FadeCanvasController.Instance != null)
-            yield return FadeCanvasController.Instance.FadeOut(respawnFadeDuration);
+        if (Services.Get<IFadeService>().IsAvailable)
+            yield return Services.Get<IFadeService>().FadeOut(respawnFadeDuration);
 
         Scene masterScene = SceneManager.GetSceneByName(masterSceneName);
         if (masterScene.isLoaded)
@@ -706,9 +704,9 @@ public class GameManager : MonoBehaviour
 
         foreach (Scene scene in scenesToUnload)
         {
-            if (WorldStreamer.Instance != null && WorldStreamer.Instance.UsesResidentScenes)
+            if (Services.TryGet(out IWorldStreamService streamer) && streamer.UsesResidentScenes)
             {
-                WorldStreamer.Instance.MakeResident(scene);
+                streamer.MakeResident(scene);
                 continue;
             }
 
@@ -730,17 +728,17 @@ public class GameManager : MonoBehaviour
 
         PlacePlayerAtAnchor(anchorID);
 
-        SaveManager.Instance?.SaveProgressAtLocation(targetScene, anchorID, side);
+        Services.Get<ISaveService>().SaveProgressAtLocation(targetScene, anchorID, side);
         
-        MusicManager music = MusicManager.Instance;
+        IMusicService music = Services.Get<IMusicService>();
         
         if(music != null && !music.SetAreaMusicForScene(targetScene))
             music.ExitBossMusicToPrevious();
 
         onComplete?.Invoke();
 
-        if (FadeCanvasController.Instance != null)
-            yield return FadeCanvasController.Instance.FadeIn(respawnFadeDuration);
+        if (Services.Get<IFadeService>().IsAvailable)
+            yield return Services.Get<IFadeService>().FadeIn(respawnFadeDuration);
     }
 
     #endregion
@@ -755,13 +753,12 @@ public class GameManager : MonoBehaviour
             yield return null;
         }
 
-        MusicManager musicManager = FindFirstObjectByType<MusicManager>();
-        musicManager.SetTargetIntensity(0.5f);
+        Services.Get<IMusicService>().SetTargetIntensity(0.5f);
     }
 
     private IEnumerator LoadSceneAdditive(string sceneName)
     {
-        if (WorldStreamer.Instance != null && WorldStreamer.Instance.ActivateResident(sceneName)) yield break;
+        if (Services.TryGet(out IWorldStreamService streamer) && streamer.ActivateResident(sceneName)) yield break;
 
         if (!SceneManager.GetSceneByName(sceneName).isLoaded)
         {
@@ -788,14 +785,14 @@ public class GameManager : MonoBehaviour
 
         _playerInstance = Instantiate(playerPrefab);
         _playerInstance.name = "Player";
-        player = _playerInstance.GetComponent<Player>();
+        Services.Get<IPlayerService>().Register(_playerInstance.GetComponent<Player>());
 
         AssignCameraTarget();
     }
 
     private void AssignCameraTarget()
     {
-        CameraFollow2D cam = FindFirstObjectByType<CameraFollow2D>();
+        CameraFollow2D cam = Services.Get<ICameraService>().Current;
         if (cam != null)
         {
             cam.SetTarget(_playerInstance.transform);
@@ -814,13 +811,14 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        if (FastTravelManager.Instance == null)
+        IFastTravelService fastTravel;
+        if (!Services.TryGet(out fastTravel))
         {
-            Debug.LogError("[GameManager] FastTravelManager.Instance missing — cannot resolve spawn anchor.");
+            Debug.LogError("[GameManager] IFastTravelService missing — cannot resolve spawn anchor.");
             return;
         }
 
-        Transform anchor = FastTravelManager.Instance.FindAnchorTransform(anchorID);
+        Transform anchor = fastTravel.FindAnchorTransform(anchorID);
         if (anchor != null)
         {
             _playerInstance.transform.position = anchor.position;
@@ -830,7 +828,7 @@ public class GameManager : MonoBehaviour
 
             ResetBackgroundParallax();
 
-            CameraFollow2D cam = FindFirstObjectByType<CameraFollow2D>();
+            CameraFollow2D cam = Services.Get<ICameraService>().Current;
             cam?.SnapToTarget();
         }
         else
@@ -847,24 +845,24 @@ public class GameManager : MonoBehaviour
     {
         if (_playerInstance == null) return;
 
-        if (player.Inventory == null)
+        if (Player.Inventory == null)
         {
             Debug.LogError("[GameManager] PlayerInventoryManager not found on player instance.");
             return;
         }
 
-        player.Inventory.LoadFromSaveData(inventoryData);
+        Player.Inventory.LoadFromSaveData(inventoryData);
     }
 
     private void ClearPlayerInventory()
     {
         if (_playerInstance == null) return;
-        player.Inventory.LoadFromSaveData(new InventorySaveData());
+        Player.Inventory.LoadFromSaveData(new InventorySaveData());
     }
 
     private void LoadPlayerEquipment(SaveData data)
     {
-        Player p = FindFirstObjectByType<Player>();
+        Player p = Services.Get<IPlayerService>().Current;
         if (p == null || p.Equipment == null) return;
 
         p.Equipment.LoadEquippedGearSaveData(data.equippedGear);
@@ -885,6 +883,10 @@ public class GameManager : MonoBehaviour
         else
         {
             p.Equipment.ClearWeapon();
+            if (p.Equipment.TryEquipStartingWeapon())
+                Debug.LogWarning("[GameManager] Save data had no equipped weapon - equipped the starting weapon as a fallback.");
+            else
+                Debug.LogError("[GameManager] Save data had no equipped weapon and no starting-weapon fallback available; the player cannot attack.");
         }
 
         if (data.equippedPrimaryGemSaved)
@@ -899,7 +901,7 @@ public class GameManager : MonoBehaviour
 
     private void ClearPlayerEquipment()
     {
-        Player p = FindFirstObjectByType<Player>();
+        Player p = Services.Get<IPlayerService>().Current;
         if (p == null || p.Equipment == null) return;
 
         p.Equipment.ClearAllGear();

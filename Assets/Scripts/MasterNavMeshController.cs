@@ -16,6 +16,7 @@ public class MasterNavMeshController : MonoBehaviour
     [SerializeField] private BakeCacheMode cacheBakes = BakeCacheMode.WebGLOnly;
     [SerializeField] private bool debugBakeCache = false;
     [SerializeField] private Vector2 prebakeIsolationOffset = new Vector2(0f, 20000f);
+    [SerializeField] private float teleportRebakeJumpDistance = 5f;
 
     public bool IsBaking => pendingBake != null && !pendingBake.isDone;
     public bool CanPrebake => UsesBakeCache && navMeshSurface != null;
@@ -46,6 +47,9 @@ public class MasterNavMeshController : MonoBehaviour
     private bool subscribedToStreamer;
     private AsyncOperation pendingBake;
     private readonly HashSet<int> preparedScenes = new HashSet<int>();
+    private bool teleportRebakeArmed = true;
+    private Vector3 lastTeleportCheckPosition;
+    private bool hasLastTeleportCheckPosition;
 
     void Awake()
     {
@@ -99,6 +103,17 @@ public class MasterNavMeshController : MonoBehaviour
         }
     }
 
+    private void InvalidateCachedBake(Scene scene)
+    {
+        (int, int) key = CacheKey(scene);
+        if (!bakeCache.TryGetValue(key, out CachedBake cached)) return;
+
+        if (cached.Data != null && (navMeshSurface == null || navMeshSurface.navMeshData != cached.Data))
+            Destroy(cached.Data);
+
+        bakeCache.Remove(key);
+    }
+
     private static Vector3 GetRootPosition(Scene scene)
     {
         GameObject[] roots = scene.GetRootGameObjects();
@@ -107,7 +122,7 @@ public class MasterNavMeshController : MonoBehaviour
 
     private (int, int) CacheKey(Scene scene)
     {
-        int side = GameManager.Instance != null ? (int)GameManager.Instance.CurrentAreaSide : 0;
+        int side = Services.TryGet(out IGameStateService gameState) ? (int)gameState.CurrentAreaSide : 0;
         return (scene.handle, side);
     }
 
@@ -151,14 +166,14 @@ public class MasterNavMeshController : MonoBehaviour
 
     void OnDisable()
     {
-        if (subscribedToAreaSide && GameManager.Instance != null)
+        if (subscribedToAreaSide && Services.TryGet(out IGameStateService gameState))
         {
-            GameManager.Instance.OnAreaSideChanged -= HandleAreaSideChanged;
+            gameState.OnAreaSideChanged -= HandleAreaSideChanged;
         }
 
-        if (subscribedToStreamer && WorldStreamer.Instance != null)
+        if (subscribedToStreamer && Services.TryGet(out IWorldStreamService streamer))
         {
-            WorldStreamer.Instance.OnSceneStreamed -= HandleSceneStreamed;
+            streamer.OnSceneStreamed -= HandleSceneStreamed;
         }
 
         subscribedToAreaSide = false;
@@ -168,15 +183,15 @@ public class MasterNavMeshController : MonoBehaviour
 
     private void TrySubscribe()
     {
-        if (!subscribedToAreaSide && GameManager.Instance != null)
+        if (!subscribedToAreaSide && Services.TryGet(out IGameStateService gameState))
         {
-            GameManager.Instance.OnAreaSideChanged += HandleAreaSideChanged;
+            gameState.OnAreaSideChanged += HandleAreaSideChanged;
             subscribedToAreaSide = true;
         }
 
-        if (!subscribedToStreamer && WorldStreamer.Instance != null)
+        if (!subscribedToStreamer && Services.TryGet(out IWorldStreamService streamer))
         {
-            WorldStreamer.Instance.OnSceneStreamed += HandleSceneStreamed;
+            streamer.OnSceneStreamed += HandleSceneStreamed;
             subscribedToStreamer = true;
         }
     }
@@ -202,13 +217,17 @@ public class MasterNavMeshController : MonoBehaviour
 
         if (playerTransform == null)
         {
-            Player player = FindFirstObjectByType<Player>();
+            Player player = Services.Get<IPlayerService>().Current;
             if (player != null) playerTransform = player.transform;
             return;
         }
 
+        CheckTeleport();
+
         // Check if player is still standing on a valid baked NavMesh
         bool isOnNavMesh = NavMesh.SamplePosition(playerTransform.position, out NavMeshHit hit, navMeshCheckRadius, NavMesh.AllAreas);
+
+        if (isOnNavMesh) teleportRebakeArmed = true;
 
         if (!isOnNavMesh || !hasCurrentScene)
         {
@@ -217,7 +236,26 @@ public class MasterNavMeshController : MonoBehaviour
             {
                 SetActiveScene(detectedScene);
             }
+            else if (!isOnNavMesh && hasCurrentScene && !IsBaking && teleportRebakeArmed)
+            {
+                teleportRebakeArmed = false;
+                InvalidateCachedBake(currentScene);
+                dirty = true;
+            }
         }
+    }
+
+    private void CheckTeleport()
+    {
+        if (hasLastTeleportCheckPosition)
+        {
+            Vector3 delta = playerTransform.position - lastTeleportCheckPosition;
+            if (delta.sqrMagnitude >= teleportRebakeJumpDistance * teleportRebakeJumpDistance)
+                teleportRebakeArmed = true;
+        }
+
+        lastTeleportCheckPosition = playerTransform.position;
+        hasLastTeleportCheckPosition = true;
     }
 
     private Scene DetectSceneByPlayerPosition()
@@ -357,7 +395,7 @@ public class MasterNavMeshController : MonoBehaviour
 
         if (!TryGetSceneBounds(scene, out Bounds sceneBounds)) return;
 
-        if (GameManager.Instance != null) GameManager.Instance.ApplyAreaSide(GameManager.Instance.CurrentAreaSide);
+        if (Services.TryGet(out IGameStateService gameState)) gameState.ApplyAreaSide(gameState.CurrentAreaSide);
         if (preparedScenes.Add(scene.handle)) PrepareModifiers(scene);
 
         Vector3 offset = prebakeIsolationOffset;

@@ -28,9 +28,13 @@ namespace Enemies.ModuleScripts.Observation
 
             GetVisionBand(body, out float bandBottom, out float bandTop);
 
-            Collider2D hit = TryFacingCone(ctx, body, bandBottom, bandTop);
-            if (hit == null)
-                hit = TryProximity(origin, bandBottom, bandTop);
+            Collider2D hit = null;
+            if (!IsPlayerBeyondGate(origin, Mathf.Max(viewDistance, proximityRadius) + 2f))
+            {
+                hit = TryFacingCone(ctx, body, bandBottom, bandTop);
+                if (hit == null)
+                    hit = TryProximity(origin, bandBottom, bandTop);
+            }
 
             if (hit != null)
             {
@@ -75,6 +79,16 @@ namespace Enemies.ModuleScripts.Observation
             }
         }
 
+        private static bool IsPlayerBeyondGate(Vector2 origin, float gateRadius)
+        {
+            if (!Services.TryGet(out IPlayerService playerService)) return false;
+
+            Player player = playerService.Current;
+            if (player == null) return false;
+
+            return ((Vector2)player.transform.position - origin).sqrMagnitude > gateRadius * gateRadius;
+        }
+
         private static readonly List<Collider2D> proximityResults = new List<Collider2D>();
 
         private Collider2D TryProximity(Vector2 origin, float bottom, float top)
@@ -94,6 +108,8 @@ namespace Enemies.ModuleScripts.Observation
             return null;
         }
 
+        private static readonly Collider2D[] coneHits = new Collider2D[16];
+
         private Collider2D TryFacingCone(EnemyContext ctx, Bounds body, float bottom, float top)
         {
             int dir = ctx.FacingRight ? 1 : -1;
@@ -101,9 +117,15 @@ namespace Enemies.ModuleScripts.Observation
             Vector2 size = new Vector2(viewDistance, top - bottom);
             Vector2 center = new Vector2(body.center.x + dir * (viewDistance / 2f), (top + bottom) * 0.5f);
 
-            var hit = Physics2D.OverlapBox(center, size, 0f, targetMask);
+            ContactFilter2D filter = new ContactFilter2D { useTriggers = true, useLayerMask = true, layerMask = targetMask };
+            int count = Physics2D.OverlapBox(center, size, 0f, filter, coneHits);
+            for (int i = 0; i < count; i++)
+            {
+                Collider2D col = coneHits[i];
+                if (col != null) return col;
+            }
             //DebugDrawOverlapBox(center, size, 0f, hit ? Color.red : Color.green);
-            return hit;
+            return null;
         }
 
         public void DebugDrawOverlapBox(Vector2 center, Vector2 size, float angle, Color color)

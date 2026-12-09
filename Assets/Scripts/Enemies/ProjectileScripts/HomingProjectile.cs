@@ -50,6 +50,7 @@ namespace Enemies.ProjectileScripts
         private bool lockedOn;
         private bool hitting;
         private Animator animator;
+        private Player targetCache;
 
         protected override void OnLaunch(Vector2 initialVelocity)
         {
@@ -168,18 +169,22 @@ namespace Enemies.ProjectileScripts
 
         private float DistanceToTarget()
         {
-            Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
-            if (player == null) return float.MaxValue;
+            if (targetCache == null)
+                targetCache = Services.Get<IPlayerService>().Current;
 
-            return Vector2.Distance((Vector2)player.transform.position + targetOffset, Rb.position);
+            if (targetCache == null) return float.MaxValue;
+
+            return Vector2.Distance((Vector2)targetCache.transform.position + targetOffset, Rb.position);
         }
 
         private Vector2 DirectionToTarget(Vector2 fallback)
         {
-            Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
-            if (player == null) return fallback;
+            if (targetCache == null)
+                targetCache = Services.Get<IPlayerService>().Current;
 
-            Vector2 toTarget = (Vector2)player.transform.position + targetOffset - Rb.position;
+            if (targetCache == null) return fallback;
+
+            Vector2 toTarget = (Vector2)targetCache.transform.position + targetOffset - Rb.position;
             return toTarget.sqrMagnitude > 0.0001f ? toTarget.normalized : fallback;
         }
 

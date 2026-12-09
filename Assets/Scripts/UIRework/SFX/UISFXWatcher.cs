@@ -123,7 +123,7 @@ namespace GameUI
 
         private void HandleTabSwitch(InputAction.CallbackContext context)
         {
-            if (UIManager.Instance == null || !UIManager.Instance.HasOpenWindows) return;
+            if (!Services.TryGet(out IUIService ui) || !ui.HasOpenWindows) return;
             PlayOrFallback(uiTabSwitchEvent, tabSwitchMinInterval);
         }
 
@@ -140,15 +140,14 @@ namespace GameUI
 
         private void HandleCancel(InputAction.CallbackContext context)
         {
-            if (UIManager.Instance == null || !UIManager.Instance.HasOpenWindows) return;
-            if (UIManager.Instance.SuppressCancel) return;
+            if (!Services.TryGet(out IUIService ui) || !ui.HasOpenWindows || ui.SuppressCancel) return;
             PlayOrFallback(uiCancelEvent, cancelMinInterval);
         }
 
         private static bool IsTransient(GameObject current)
         {
-            UIManager manager = UIManager.Instance;
-            if (manager == null || !manager.HasOpenWindows) return false;
+            IUIService manager;
+            if (!Services.TryGet(out manager) || !manager.HasOpenWindows) return false;
 
             UIWindow window = current.GetComponentInParent<UIWindow>();
             return window == null || !manager.IsTopmost(window);

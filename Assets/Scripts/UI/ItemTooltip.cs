@@ -4,9 +4,12 @@ using UnityEngine.Serialization;
 using UnityEngine.UI;
 using TMPro;
 
-public class ItemTooltip : MonoBehaviour
+public class ItemTooltip : MonoBehaviour, IItemTooltipService
 {
     public static ItemTooltip Instance { get; private set; }
+
+    public bool IsActiveInHierarchy => gameObject.activeInHierarchy;
+    public RectTransform RootRect => rectTransform;
 
     [Header("UI Components")]
     [SerializeField] private TextMeshProUGUI titleText;
@@ -71,6 +74,7 @@ public class ItemTooltip : MonoBehaviour
             return;
         }
         Instance = this;
+        Services.Register<IItemTooltipService>(this);
 
         rectTransform = GetComponent<RectTransform>();
         parentCanvas = GetComponentInParent<Canvas>();
@@ -87,6 +91,14 @@ public class ItemTooltip : MonoBehaviour
     {
         EnsureEnabled(quickEquipAction);
         EnsureEnabled(deleteAction);
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            Services.Unregister<IItemTooltipService>();
+        }
     }
 
     private void Update()
@@ -203,7 +215,7 @@ public class ItemTooltip : MonoBehaviour
 
     private static bool IsUIOpen()
     {
-        return GameUI.UIManager.Instance != null && GameUI.UIManager.Instance.IsInputLocked;
+        return Services.TryGet(out IUIService ui) && ui.IsInputLocked;
     }
 
     private bool RefreshPanels()

@@ -44,13 +44,13 @@ namespace GameUI
 
         private void HandleCancel(InputAction.CallbackContext context)
         {
-            if (UIManager.Instance != null && UIManager.Instance.SuppressCancel) { return; }
+            if (Services.TryGet(out IUIService ui) && ui.SuppressCancel) { return; }
             cancelRequested = true;
         }
 
         private void HandleMenu(InputAction.CallbackContext context)
         {
-            if (UIManager.Instance != null && UIManager.Instance.SuppressCancel) { return; }
+            if (Services.TryGet(out IUIService ui) && ui.SuppressCancel) { return; }
             menuRequested = true;
         }
 
@@ -63,8 +63,8 @@ namespace GameUI
             cancelRequested = false;
             menuRequested = false;
 
-            UIManager manager = UIManager.Instance;
-            if (manager == null) { return; }
+            IUIService manager;
+            if (!Services.TryGet(out manager)) { return; }
 
             if (manager.HasOpenWindows)
             {
@@ -87,11 +87,11 @@ namespace GameUI
         {
             if (window.IsOpen)
             {
-                UIManager.Instance.Close(window);
+                Services.Get<IUIService>().Close(window);
             }
-            else if (!UIManager.Instance.HasOpenWindows)
+            else if (!Services.Get<IUIService>().HasOpenWindows)
             {
-                UIManager.Instance.Open(window);
+                Services.Get<IUIService>().Open(window);
             }
         }
 

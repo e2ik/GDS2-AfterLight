@@ -81,31 +81,10 @@ public class PlayerController : MonoBehaviour
     private float neutralDashStartTime = float.NegativeInfinity;
     private float neutralDashInvulnTimer;
 
-    [Header("Knockback Settings")]
-    [SerializeField] private bool enemyBodyCollisionKnockback = true;
-    [SerializeField] private AttackForce enemyBodyCollisionForce = AttackForce.Light;
-    [SerializeField] private float enemyBodyAirKnockbackForce = 8f;
-    [SerializeField] private float enemyBodyAirStaggerDuration = 0.1f;
-    [SerializeField, Range(0f, 90f)] private float enemyBodyAirKnockbackAngle = 45f;
-    [SerializeField, Min(0f)] private float enemyStandDropDelay = 0.1f;
-    [SerializeField, Min(0f)] private float enemyStandIgnoreDuration = 0.4f;
-    [SerializeField, Min(0f)] private float enemyStandMaxIgnoreDuration = 3f;
-    [SerializeField, Min(0f)] private float enemyOverlapPushSpeed = 4f;
-    [SerializeField, Min(0f)] private float enemyDropMinHeightRatio = 1.25f;
-    [SerializeField, Min(0f)] private float enemyBounceMemory = 2f;
-
-    private Collider2D lastBouncedEnemy;
-    private float lastBouncedEnemyTime = -100f;
-
-    private Collider2D standingOnEnemyCollider;
-    private float standingOnEnemySince;
+    [Header("Hazard Settings")]
     [SerializeField] private float hazardousKnockbackForce = 12f;
     [SerializeField] private float hazardousStaggerDuration = 0.3f;
-    [SerializeField] private float bounceDuration = 0.2f;
-    public float BounceDuration => bounceDuration;
-    [SerializeField] private float lightForce = 8f, lightStaggerDuration = 0.1f;
-    [SerializeField] private float mediumForce = 10f, mediumStaggerDuration = 0.2f;
-    [SerializeField] private float heavyForce = 14f, heavyStaggerDuration = 0.4f;
+    public float BounceDuration => hitResponse != null ? hitResponse.BounceDuration : 0.2f;
 
 
     [Header("Edge Climb Settings")]
@@ -151,8 +130,10 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private bool drawDetectionGizmos = true;
 
     private bool jumpPressed, jumpReleased, isGrounded, onWall, isWallSliding, isWallJumping;
-    private bool dashPressed, dashReleased, isDashing, isStaggered, isBouncing;
-    private bool isChargingSkillPhysics, isSkillGravityZeroed, isParryGravityActive, inventoryPressed;
+    private bool dashPressed, dashReleased, isDashing;
+    private bool isStaggered => hitResponse.IsStaggered;
+    private bool isBouncing => hitResponse.IsBouncing;
+    private bool gravityZeroLockActive, inventoryPressed;
     private bool healPressed, isHealing;
     private const float InputDeadzone = 0.1f;
     private Collider2D currentPassThroughPlatform;
@@ -179,12 +160,12 @@ public class PlayerController : MonoBehaviour
     private PlayerCombatController combat;
     private PlayerHeals heals;
     private PlayerStats stats;
+    private PlayerHitResponse hitResponse;
+    private PlayerPhysicsChecks physicsChecks;
     private Rigidbody2D rb;
     private Collider2D[] playerColliders;
     private Collider2D[] boundsColliders;
     private InventoryDisplay inventoryDisplay;
-    private Coroutine hitStaggerRoutine;
-    private Coroutine bounceRoutine;
     private Bounds cachedBounds;
     private Vector2 LastGroundedPos { get; set; }
 
@@ -200,14 +181,15 @@ public class PlayerController : MonoBehaviour
     private float lastMoveHorizontal;
     public int FacingDirection { get; private set; } = 1;
     public bool IsMovementFrozen => movementFreezeCount > 0;
-    public bool IsUILocked =>
-        GameUI.UIManager.Instance != null && GameUI.UIManager.Instance.IsInputLocked;
+    public bool IsUILocked
+    {
+        get { return Services.TryGet(out IUIService ui) && ui.IsInputLocked; }
+    }
     public bool IsGrounded => isGrounded;
     public bool IsWallSliding => isWallSliding;
     public bool IsDashing => isDashing;
     private bool isDashLocked;
     public bool IsDashLocked => isDashLocked;
-    public bool IsChargingSkill => isChargingSkillPhysics;
     public bool IsDirectionalDash { get; private set; }
     public bool IsStaggered => isStaggered;
     public bool IsBouncing => isBouncing;
@@ -218,10 +200,12 @@ public class PlayerController : MonoBehaviour
     public bool IsInvulnerable => IsNeutralDashInvulnerable || IsDirectionalDashInvulnerable;
     public bool IsClimbing => isClimbing;
     public Bounds BodyBounds => Application.isPlaying ? cachedBounds : ComputePlayerBounds();
+
+    // Lazy so edit-mode reads (inspector BodyBounds, gizmos) work before Awake has run.
+    private PlayerPhysicsChecks PhysicsChecks => physicsChecks ??= new PlayerPhysicsChecks(transform);
     public bool IsHealing => isHealing;
     private bool IsSkillBaseLocked =>
-        isChargingSkillPhysics
-        || isSkillGravityZeroed
+        combat.IsSkillPhysicsLocked
         || combat.IsChargeInputHeld;
 
     public bool IsSkillActive => IsSkillBaseLocked || combat.IsSkilling;
@@ -247,6 +231,7 @@ public class PlayerController : MonoBehaviour
         combat = player.CombatController;
         heals = player.Heals;
         stats = player.Stats;
+        hitResponse = GetComponent<PlayerHitResponse>() ?? gameObject.AddComponent<PlayerHitResponse>();
         rb = GetComponent<Rigidbody2D>();
         playerColliders = GetComponentsInChildren<Collider2D>(true);
         boundsColliders = BuildBoundsColliders();
@@ -488,7 +473,7 @@ public class PlayerController : MonoBehaviour
         }
     }
 
-    private bool IsGravityZeroed => isParryGravityActive || isChargingSkillPhysics || isSkillGravityZeroed || isClimbing;
+    private bool IsGravityZeroed => gravityZeroLockActive || isClimbing;
 
     private void ApplyGravityZeroLock()
     {
@@ -496,16 +481,12 @@ public class PlayerController : MonoBehaviour
         rb.gravityScale = 0f;
     }
 
-    public void SetParryGravity(bool active)
+    // Generic gravity override. Combat drives this for skill charge and
+    // skill execution states; movement owns none of that semantics itself.
+    public void SetGravityZeroLock(bool active)
     {
-        isParryGravityActive = active;
-        if (active) ApplyGravityZeroLock();
-        else UpdateGravity();
-    }
-
-    public void SetSkillCharging(bool active)
-    {
-        isChargingSkillPhysics = active;
+        if (gravityZeroLockActive == active) return;
+        gravityZeroLockActive = active;
         if (active)
         {
             ApplyGravityZeroLock();
@@ -515,13 +496,6 @@ public class PlayerController : MonoBehaviour
         {
             UpdateGravity();
         }
-    }
-
-    public void SetSkillGravityZero(bool active)
-    {
-        isSkillGravityZeroed = active;
-        if (active) ApplyGravityZeroLock();
-        else UpdateGravity();
     }
 
     public bool CanMove() => (InputEnabled || scriptedWalkActive)
@@ -918,10 +892,27 @@ public class PlayerController : MonoBehaviour
         return true;
     }
 
+    private AirOnlyCollisionPlatform[] airPlatformCache;
+
     private void IgnoreAllAirOnlyPlatformsDuringDash(float duration)
     {
-        AirOnlyCollisionPlatform[] platforms = FindObjectsByType<AirOnlyCollisionPlatform>(FindObjectsSortMode.None);
-        foreach (var platform in platforms)
+        if (airPlatformCache == null || airPlatformCache.Length == 0)
+        {
+            airPlatformCache = FindObjectsByType<AirOnlyCollisionPlatform>(FindObjectsSortMode.None);
+        }
+        else
+        {
+            foreach (var platform in airPlatformCache)
+            {
+                if (platform == null)
+                {
+                    airPlatformCache = FindObjectsByType<AirOnlyCollisionPlatform>(FindObjectsSortMode.None);
+                    break;
+                }
+            }
+        }
+
+        foreach (var platform in airPlatformCache)
         {
             platform.IgnoreCollisionFor(playerColliders, duration);
         }
@@ -975,7 +966,7 @@ public class PlayerController : MonoBehaviour
         onEdge = false;
         if (edgeDetection == null || !canClimbEdge || Time.time < climbBlockedUntil) return;
         if (!InputEnabled || IsFrozenOrSkillLocked || isStaggered || isBouncing || isDashing) return;
-        if (IsOnMovingPlatform()) return;
+        if (PhysicsChecks.IsOnMovingPlatform(isGrounded, groundCollider)) return;
         if (combat != null && (combat.IsAttacking || combat.IsSkilling || combat.IsChargeInputHeld || combat.IsPlunging)) return;
 
         // Look for a ledge on the side being pressed toward, not the side being faced.
@@ -1094,7 +1085,7 @@ public class PlayerController : MonoBehaviour
 
     public void ResetPosition()
     {
-        if(FadeCanvasController.Instance != null)
+        if(Services.Get<IFadeService>().IsAvailable)
             StartCoroutine(ResetPosCoroutine());
         else
             transform.position = LastGroundedPos;
@@ -1104,12 +1095,12 @@ public class PlayerController : MonoBehaviour
     private IEnumerator ResetPosCoroutine()
     {
         FreezeMovement(true);
-        FadeCanvasController.Instance.FadeOut(fadeDuration);
+        Services.Get<IFadeService>().FadeOut(fadeDuration);
         yield return new WaitForSeconds(fadeDuration * 4);
         transform.position = LastGroundedPos;
         FreezeMovement(false);
         yield return new WaitForSeconds(fadeDuration);
-        FadeCanvasController.Instance.FadeIn(fadeDuration);
+        Services.Get<IFadeService>().FadeIn(fadeDuration);
     }
 
     private Coroutine attemptHealRoutine;
@@ -1151,132 +1142,25 @@ public class PlayerController : MonoBehaviour
 
     #endregion
 
-    #region Damage & Stagger
-
-    private readonly struct KnockbackData
-    {
-        public readonly float Force;
-        public readonly float StaggerDuration;
-
-        public KnockbackData(float force, float staggerDuration)
-        {
-            Force = force;
-            StaggerDuration = staggerDuration;
-        }
-    }
+    #region Damage & Stagger (forwarding to PlayerHitResponse)
 
     public void ApplyKnockback(Vector2 sourcePosition, AttackForce attackForce, bool applyStagger = true, bool playHurtAnimation = true)
-    {
-        if (physicsSuspended) return;
-
-        CancelClimb();
-        CancelHeal();
-        combat.ForceCancelAttack();
-        if (applyStagger && playHurtAnimation) playerAnimation.PlayHurtAnimation();
-
-        KnockbackData data = attackForce switch
-        {
-            AttackForce.Light => new KnockbackData(lightForce, lightStaggerDuration),
-            AttackForce.Medium => new KnockbackData(mediumForce, mediumStaggerDuration),
-            AttackForce.Heavy => new KnockbackData(heavyForce, heavyStaggerDuration),
-            _ => new KnockbackData(0f, 0f)
-        };
-
-        PushAway(sourcePosition, data.Force, data.StaggerDuration, applyStagger);
-    }
+        => hitResponse.ApplyKnockback(sourcePosition, attackForce, applyStagger, playHurtAnimation);
 
     public void ApplyKnockback(Vector2 sourcePosition, float force, float staggerDuration, bool applyStagger = true, bool playHurtAnimation = true, Vector2? directionOverride = null)
-    {
-        if (physicsSuspended) return;
-
-        CancelClimb();
-        CancelHeal();
-        combat.ForceCancelAttack();
-        if (applyStagger && playHurtAnimation) playerAnimation.PlayHurtAnimation();
-
-        PushAway(sourcePosition, force, staggerDuration, applyStagger, directionOverride);
-    }
-
-    private void PushAway(Vector2 sourcePosition, float force, float staggerDuration, bool applyStagger, Vector2? directionOverride = null)
-    {
-        if (IsDeadNow) return;
-
-        if (force > 0f)
-        {
-            Vector2 dir = directionOverride.HasValue
-                ? directionOverride.Value.normalized
-                : ((Vector2)transform.position - sourcePosition).normalized;
-            if (isDashing) CancelDash();
-            rb.linearVelocity = Vector2.zero;
-            rb.AddForce(dir * force, ForceMode2D.Impulse);
-        }
-
-        if (applyStagger && staggerDuration > 0f) StartHitStagger(staggerDuration);
-    }
-
-    private void StartHitStagger(float duration)
-    {
-        if (hitStaggerRoutine != null) StopCoroutine(hitStaggerRoutine);
-        hitStaggerRoutine = StartCoroutine(HitStaggerCoroutine(duration));
-    }
-
-    private IEnumerator HitStaggerCoroutine(float duration)
-    {
-        isStaggered = true;
-        yield return new WaitForSeconds(duration);
-        isStaggered = false;
-        hitStaggerRoutine = null;
-    }
+        => hitResponse.ApplyKnockback(sourcePosition, force, staggerDuration, applyStagger, playHurtAnimation, directionOverride);
 
     public void ApplyBounceImpulse(Vector2 sourcePosition, float force)
-    {
-        if (physicsSuspended || IsDeadNow) return;
-
-        CancelClimb();
-        Vector2 dir = ((Vector2)transform.position - sourcePosition).normalized;
-        rb.linearVelocity = Vector2.zero;
-        rb.AddForce(dir * force, ForceMode2D.Impulse);
-    }
+        => hitResponse.ApplyBounceImpulse(sourcePosition, force);
 
     public void ApplyBounceImpulseInDirection(Vector2 direction, float force)
-    {
-        if (physicsSuspended || IsDeadNow) return;
-
-        CancelClimb();
-        rb.linearVelocity = Vector2.zero;
-        rb.AddForce(direction.normalized * force, ForceMode2D.Impulse);
-    }
+        => hitResponse.ApplyBounceImpulseInDirection(direction, force);
 
     public void TriggerBounce(Vector2 sourcePosition, float force, float duration)
-    {
-        if (physicsSuspended || IsDeadNow) return;
-
-        CancelClimb();
-        CancelHeal();
-        combat.ForceCancelAttack();
-
-        Vector2 dir = ((Vector2)transform.position - sourcePosition).normalized;
-        rb.linearVelocity = Vector2.zero;
-        rb.AddForce(dir * force, ForceMode2D.Impulse);
-
-        PlayBounceState(duration);
-    }
+        => hitResponse.TriggerBounce(sourcePosition, force, duration);
 
     public void PlayBounceState(float duration)
-    {
-        if (physicsSuspended) return;
-
-        if (bounceRoutine != null) StopCoroutine(bounceRoutine);
-        bounceRoutine = StartCoroutine(BounceCoroutine(duration));
-    }
-
-    private IEnumerator BounceCoroutine(float duration)
-    {
-        isBouncing = true;
-        yield return new WaitForSeconds(duration);
-        isBouncing = false;
-        bounceRoutine = null;
-    }
+        => hitResponse.PlayBounceState(duration);
 
     #endregion
 
@@ -1424,95 +1308,28 @@ public class PlayerController : MonoBehaviour
         }
     }
 
-    private readonly RaycastHit2D[] raycastBuffer = new RaycastHit2D[8];
-
-    private RaycastHit2D RaycastIgnoringSelf(Vector2 origin, Vector2 direction, float distance)
-    {
-        int count = Physics2D.RaycastNonAlloc(origin, direction, raycastBuffer, distance, groundLayer);
-
-        RaycastHit2D closest = default;
-        float closestDistance = float.MaxValue;
-
-        for (int i = 0; i < count; i++)
-        {
-            RaycastHit2D hit = raycastBuffer[i];
-            if (hit.collider == null || hit.collider.transform.IsChildOf(transform)) continue;
-            if (hit.distance >= closestDistance) continue;
-
-            closest = hit;
-            closestDistance = hit.distance;
-        }
-
-        return closest;
-    }
+    internal RaycastHit2D RaycastIgnoringSelf(Vector2 origin, Vector2 direction, float distance)
+        => PhysicsChecks.RaycastIgnoringSelf(groundLayer, origin, direction, distance);
 
     private bool RaycastGroundAt(Vector2 origin, float distance, out RaycastHit2D hit)
     {
-        hit = RaycastIgnoringSelf(origin, Vector2.down, distance);
+        hit = PhysicsChecks.RaycastIgnoringSelf(groundLayer, origin, Vector2.down, distance);
         if (hit.collider == null || hit.normal.y <= groundCheckNormalThreshold) return false;
         if (hit.collider == currentPassThroughPlatform) return false;
-        if (rb.linearVelocityY > 0f && hit.collider.GetComponent<PlatformEffector2D>() != null && !IsRidingPlatform(hit.collider))
+        if (rb.linearVelocityY > 0f && hit.collider.GetComponent<PlatformEffector2D>() != null && !PhysicsChecks.IsRidingPlatform(hit.collider, rb.linearVelocityY))
             return false;
 
         if (hit.collider.TryGetComponent(out AirOnlyCollisionPlatform platform) && !platform.AllowsSolidContactFrom(hit.normal))
             return false;
 
-        if (IsPassThroughCollider(hit.collider) && IsInsidePassThrough(origin.x, hit))
+        if (PlayerPhysicsChecks.IsPassThroughCollider(hit.collider) && PhysicsChecks.IsInsidePassThrough(groundLayer, origin.x, hit, cachedBounds, passThroughInsideTolerance))
         {
-            if (!isClimbing && rb.linearVelocityY <= 0f && currentPassThroughPlatform != hit.collider && !IsMovingPlatformCollider(hit.collider))
+            if (!isClimbing && rb.linearVelocityY <= 0f && currentPassThroughPlatform != hit.collider && !PlayerPhysicsChecks.IsMovingPlatformCollider(hit.collider))
                 StartCoroutine(DisableCollisionRoutine(hit.collider));
             return false;
         }
 
         return true;
-    }
-
-    private static bool IsPassThroughCollider(Collider2D platform)
-    {
-        return platform.GetComponent<PlatformEffector2D>() != null || platform.GetComponentInParent<DropThroughPlatform>() != null;
-    }
-
-    private bool IsInsidePassThrough(float x, RaycastHit2D footHit)
-    {
-        if (footHit.distance <= 0f) return true;
-
-        Bounds bounds = cachedBounds;
-        Vector2 origin = new Vector2(x, bounds.max.y - 0.02f);
-        float distance = origin.y - footHit.point.y + 0.02f;
-
-        int count = Physics2D.RaycastNonAlloc(origin, Vector2.down, raycastBuffer, distance, groundLayer);
-        for (int i = 0; i < count; i++)
-        {
-            RaycastHit2D hit = raycastBuffer[i];
-            if (hit.collider != footHit.collider) continue;
-            if (hit.distance <= 0f) return true;
-            return hit.point.y > footHit.point.y + passThroughInsideTolerance;
-        }
-
-        return false;
-    }
-
-    private bool IsOnMovingPlatform()
-    {
-        if (!isGrounded || groundCollider == null) return false;
-        if (groundCollider.GetComponentInParent<PositionSwitch>() != null) return true;
-
-        DropThroughPlatform dropThrough = groundCollider.GetComponentInParent<DropThroughPlatform>();
-        return dropThrough != null && dropThrough.IsMovingPlatform;
-    }
-
-    private static bool IsMovingPlatformCollider(Collider2D platform)
-    {
-        if (platform.GetComponentInParent<PositionSwitch>() != null) return true;
-
-        DropThroughPlatform dropThrough = platform.GetComponentInParent<DropThroughPlatform>();
-        return dropThrough != null && dropThrough.IsMovingPlatform;
-    }
-
-    private bool IsRidingPlatform(Collider2D platform)
-    {
-        DropThroughPlatform dropThrough = platform.GetComponentInParent<DropThroughPlatform>();
-        return dropThrough != null && dropThrough.IsRiding(rb.linearVelocityY);
     }
 
     private void GroundCheckUpdate()
@@ -1587,13 +1404,8 @@ public class PlayerController : MonoBehaviour
 
     private bool CheckWallRay(Vector2 origin, float dir, float len)
     {
-        RaycastHit2D hit = RaycastIgnoringSelf(origin, Vector2.right * dir, len);
-        if (hit.collider == null || Mathf.Abs(hit.normal.x) <= wallCheckNormalThreshold) return false;
-        if (hit.collider.TryGetComponent(out AirOnlyCollisionPlatform platform))
-        {
-            if (!platform.AllowsSolidContactFrom(hit.normal)) return false;
-            if (hit.distance < cachedBounds.extents.x - airOnlyWallOverlapTolerance) return false;
-        }
+        if (!PhysicsChecks.TryGetWallHit(groundLayer, origin, dir, len, wallCheckNormalThreshold, cachedBounds, airOnlyWallOverlapTolerance, out RaycastHit2D hit))
+            return false;
 
         currentSurfaceNormal = hit.normal;
         lastHitPoint = hit.point;
@@ -1622,7 +1434,7 @@ public class PlayerController : MonoBehaviour
 
     private void DrawWallRayGizmo(Vector2 origin, float dir, float len)
     {
-        RaycastHit2D hit = RaycastIgnoringSelf(origin, Vector2.right * dir, len);
+        RaycastHit2D hit = PhysicsChecks.RaycastIgnoringSelf(groundLayer, origin, Vector2.right * dir, len);
         bool valid = hit.collider != null && Mathf.Abs(hit.normal.x) > wallCheckNormalThreshold;
 
         Gizmos.color = valid ? Color.green : (hit.collider != null ? new Color(1f, 0.5f, 0f) : Color.red);
@@ -1659,46 +1471,13 @@ public class PlayerController : MonoBehaviour
         if (playerColliders == null || playerColliders.Length == 0)
             playerColliders = GetComponentsInChildren<Collider2D>(true);
 
-        PlayerEdgeDetection detector = GetComponentInChildren<PlayerEdgeDetection>(true);
-        Transform detectorRoot = detector != null && detector.gameObject != gameObject ? detector.transform : null;
-
-        List<Collider2D> result = new List<Collider2D>();
-        foreach (Collider2D col in playerColliders)
-        {
-            if (col == null) continue;
-            if (detectorRoot != null && col.transform.IsChildOf(detectorRoot)) continue;
-            if (boundsIgnoreTriggers && col.isTrigger) continue;
-            result.Add(col);
-        }
-
-        return result.ToArray();
+        return PhysicsChecks.BuildBoundsColliders(playerColliders, boundsIgnoreTriggers, GetComponentInChildren<PlayerEdgeDetection>(true));
     }
 
     private Bounds ComputePlayerBounds()
     {
         if (boundsColliders == null || boundsColliders.Length == 0) boundsColliders = BuildBoundsColliders();
-        if (boundsColliders.Length == 0) return new Bounds(transform.position, Vector3.one);
-
-        //filtering out edge detection collider, I'm pretty sure I needed this for something else
-        bool found = false;
-        Bounds b = new Bounds(transform.position, Vector3.zero);
-
-        foreach (Collider2D col in boundsColliders)
-        {
-            if (col == null || !col.enabled || !col.gameObject.activeInHierarchy) continue;
-
-            if (!found)
-            {
-                b = col.bounds;
-                found = true;
-            }
-            else
-            {
-                b.Encapsulate(col.bounds);
-            }
-        }
-
-        return found ? b : new Bounds(transform.position, Vector3.one);
+        return PhysicsChecks.ComputeBounds(boundsColliders, transform.position);
     }
 
     private void UpdateDropPlatformCheck()
@@ -1708,10 +1487,10 @@ public class PlayerController : MonoBehaviour
             lastGroundCollider = groundCollider;
             groundIsDropPlatform = groundCollider != null
                 && groundCollider.GetComponent<PlatformEffector2D>() != null
-                && !IsMovingPlatformCollider(groundCollider);
+                && !PlayerPhysicsChecks.IsMovingPlatformCollider(groundCollider);
         }
 
-        bool onDropPlatform = isGrounded && groundIsDropPlatform && IsDroppablePlatform(groundCollider);
+        bool onDropPlatform = isGrounded && groundIsDropPlatform && PlayerPhysicsChecks.IsDroppablePlatform(groundCollider);
         if (onDropPlatform && !IsOnDropPlatform)
             Tutorial.TutorialEvents.Raise(Tutorial.TutorialEvents.PlayerOnDropPlatform);
 
@@ -1721,22 +1500,15 @@ public class PlayerController : MonoBehaviour
     private bool TryPassThroughPlatform()
     {
         Bounds bounds = cachedBounds;
-        RaycastHit2D hit = RaycastIgnoringSelf(bounds.center, Vector2.down, bounds.extents.y + 0.2f);
+        RaycastHit2D hit = PhysicsChecks.RaycastIgnoringSelf(groundLayer, bounds.center, Vector2.down, bounds.extents.y + 0.2f);
 
         if (hit.collider != null && hit.collider.GetComponent<PlatformEffector2D>() != null)
         {
-            if (!IsDroppablePlatform(hit.collider)) return false;
+            if (!PlayerPhysicsChecks.IsDroppablePlatform(hit.collider)) return false;
             StartCoroutine(DisableCollisionRoutine(hit.collider));
             return true;
         }
         return false;
-    }
-
-    private static bool IsDroppablePlatform(Collider2D platform)
-    {
-        if (platform == null) return false;
-        DropThroughPlatform dropThrough = platform.GetComponentInParent<DropThroughPlatform>();
-        return dropThrough == null || dropThrough.IsDroppable;
     }
 
     private IEnumerator DisableCollisionRoutine(Collider2D platform)
@@ -1761,7 +1533,7 @@ public class PlayerController : MonoBehaviour
 
         if (inventoryDisplay != null && GameUI.UIGlobalInput.Instance != null)
         {
-            bool anyPanelOpen = GameUI.UIManager.Instance != null && GameUI.UIManager.Instance.HasOpenWindows;
+            bool anyPanelOpen = Services.TryGet(out IUIService ui) && ui.HasOpenWindows;
             if (anyPanelOpen && InputManager.IsUsingGamepad) return;
             GameUI.UIGlobalInput.Instance.ToggleWindow(inventoryDisplay);
         }
@@ -1769,136 +1541,6 @@ public class PlayerController : MonoBehaviour
 
     public void ApplyHazardKnockback(Vector2 contactPoint) =>
         ApplyHazardKnockback(contactPoint, hazardousKnockbackForce, hazardousStaggerDuration);
-
-    private void OnCollisionEnter2D(Collision2D col) => HandleEnemyBodyCollision(col);
-
-    private void OnCollisionStay2D(Collision2D col) => HandleStandingOnEnemy(col);
-
-    private void HandleStandingOnEnemy(Collision2D col)
-    {
-        if (((1 << col.collider.gameObject.layer) & combat.enemyLayer) == 0) return;
-
-        if (!IsTopContact(col) || !IsTallEnemy(col.collider) || lastBouncedEnemy != col.collider)
-        {
-            if (standingOnEnemyCollider == col.collider) standingOnEnemyCollider = null;
-            return;
-        }
-
-        if (standingOnEnemyCollider != col.collider)
-        {
-            standingOnEnemyCollider = col.collider;
-            standingOnEnemySince = Time.time;
-            return;
-        }
-
-        if (Time.time - standingOnEnemySince < enemyStandDropDelay) return;
-
-        standingOnEnemyCollider = null;
-        StartCoroutine(IgnoreEnemyCollisionRoutine(col.collider));
-    }
-
-    private bool HasRecentlyBouncedOn(Collider2D enemyCollider)
-    {
-        return enemyCollider != null && lastBouncedEnemy == enemyCollider && Time.time - lastBouncedEnemyTime <= enemyBounceMemory;
-    }
-
-    private bool IsTallEnemy(Collider2D enemyCollider)
-    {
-        if (enemyCollider == null) return false;
-        return enemyCollider.bounds.size.y >= cachedBounds.size.y * enemyDropMinHeightRatio;
-    }
-
-    private static bool IsTopContact(Collision2D col)
-    {
-        for (int i = 0; i < col.contactCount; i++)
-        {
-            if (col.GetContact(i).normal.y > 0.5f) return true;
-        }
-        return false;
-    }
-
-    private IEnumerator IgnoreEnemyCollisionRoutine(Collider2D enemyCollider)
-    {
-        if (enemyCollider == null || playerColliders == null) yield break;
-
-        foreach (var c in playerColliders)
-            if (c != null) Physics2D.IgnoreCollision(c, enemyCollider, true);
-
-        float elapsed = 0f;
-        while (enemyCollider != null && elapsed < enemyStandMaxIgnoreDuration)
-        {
-            bool overlapping = IsOverlappingCollider(enemyCollider);
-            if (elapsed >= enemyStandIgnoreDuration && !overlapping) break;
-
-            if (overlapping && isGrounded && !physicsSuspended)
-                PushOutOfEnemy(enemyCollider);
-
-            elapsed += Time.fixedDeltaTime;
-            yield return new WaitForFixedUpdate();
-        }
-
-        foreach (var c in playerColliders)
-            if (c != null && enemyCollider != null) Physics2D.IgnoreCollision(c, enemyCollider, false);
-    }
-
-    private void PushOutOfEnemy(Collider2D enemyCollider)
-    {
-        if (enemyOverlapPushSpeed <= 0f) return;
-
-        float offset = cachedBounds.center.x - enemyCollider.bounds.center.x;
-        float dir = Mathf.Abs(offset) > 0.01f ? Mathf.Sign(offset) : FacingDirection;
-
-        float checkDistance = cachedBounds.extents.x + 0.05f;
-        if (RaycastIgnoringSelf(cachedBounds.center, new Vector2(dir, 0f), checkDistance).collider != null)
-        {
-            dir = -dir;
-            if (RaycastIgnoringSelf(cachedBounds.center, new Vector2(dir, 0f), checkDistance).collider != null) return;
-        }
-
-        rb.MovePosition(rb.position + new Vector2(dir * enemyOverlapPushSpeed * Time.fixedDeltaTime, 0f));
-    }
-
-    private bool IsOverlappingCollider(Collider2D other)
-    {
-        if (other == null || !other.enabled) return false;
-
-        foreach (var c in playerColliders)
-        {
-            if (c == null || !c.enabled || c.isTrigger) continue;
-            if (c.Distance(other).isOverlapped) return true;
-        }
-        return false;
-    }
-
-    private void HandleEnemyBodyCollision(Collision2D col)
-    {
-        if (!enemyBodyCollisionKnockback) return;
-        if (((1 << col.collider.gameObject.layer) & combat.enemyLayer) == 0) return;
-        if (!col.collider.transform.root.TryGetComponent(out EnemyHealth _)) return;
-
-        if (IsTopContact(col) && IsTallEnemy(col.collider))
-        {
-            if (HasRecentlyBouncedOn(col.collider))
-            {
-                standingOnEnemyCollider = null;
-                StartCoroutine(IgnoreEnemyCollisionRoutine(col.collider));
-                return;
-            }
-
-            lastBouncedEnemy = col.collider;
-            lastBouncedEnemyTime = Time.time;
-        }
-
-        if (isGrounded)
-            ApplyKnockback(col.transform.position, enemyBodyCollisionForce, applyStagger: true, playHurtAnimation: false);
-        else
-        {
-            float away = transform.position.x >= col.transform.position.x ? 1f : -1f;
-            float radians = enemyBodyAirKnockbackAngle * Mathf.Deg2Rad;
-            Vector2 airDirection = new Vector2(away * Mathf.Cos(radians), Mathf.Sin(radians));
-            ApplyKnockback(col.transform.position, enemyBodyAirKnockbackForce, enemyBodyAirStaggerDuration, applyStagger: true, playHurtAnimation: false, directionOverride: airDirection);
-        }
-    }
 
     public bool ApplyHazardKnockback(Vector2 contactPoint, float force, float staggerDuration, Vector2? directionOverride = null)
     {
@@ -1916,8 +1558,8 @@ public class PlayerController : MonoBehaviour
         Vector2 dir = directionOverride ?? new Vector2(backX, 1f);
         rb.AddForce(dir.normalized * force, ForceMode2D.Impulse);
 
-        if (wasPlunging) PlayBounceState(bounceDuration);
-        else StartHitStagger(staggerDuration);
+        if (wasPlunging) PlayBounceState(BounceDuration);
+        else hitResponse.StartHitStagger(staggerDuration);
 
         return true;
     }

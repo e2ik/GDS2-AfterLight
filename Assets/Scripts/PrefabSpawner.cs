@@ -14,6 +14,14 @@ public class PrefabSpawner : MonoBehaviour
     [SerializeField] private GameObject prefabToSpawn;
     [SerializeField] private bool spawnOnStart = true;
 
+    [Header("Proximity Gating")]
+    [Tooltip("Spawn radius is derived from the main camera's view size (wider edge) plus this padding, so enemies only spawn just off-screen. Tune per spawner.")]
+    [SerializeField] private float spawnPadding = 3f;
+    [Tooltip("Set above 0 to use a fixed spawn radius instead of deriving one from the camera view. Set very large to effectively disable proximity gating.")]
+    [SerializeField] private float fixedSpawnRadius = -1f;
+    [Tooltip("Spawned enemies despawn once the player moves this far beyond the spawn radius (hysteresis so the two thresholds never fight at the boundary). Set very large to effectively disable distance despawn.")]
+    [SerializeField] private float despawnPadding = 10f;
+
     [Header("Area Configuration")]
     [SerializeField] private AreaSide targetAreaSide = AreaSide.Exterior;
 
@@ -29,22 +37,25 @@ public class PrefabSpawner : MonoBehaviour
     private bool forcedSpawnAllowed;
 
     private static readonly HashSet<string> defeatedSpawners = new HashSet<string>();
-    public static event Action OnDefeatedReset;
 
     private GameObject spawnedEnemy;
+    private GameObject pooledEnemy;
     private Enemies.EnemyHealth spawnedHealth;
     private Coroutine spawnCoroutine;
     private bool enemyAlive;
     private string spawnerKey;
 
+    private const float AutoRadiusFallback = 16f;
+    private static Camera cachedMainCamera;
+
     public GameObject SpawnedEnemy => spawnedEnemy;
 
-    private bool PrerequisiteMet => string.IsNullOrEmpty(requiredDefeatedBossID) || (SaveManager.Instance != null &&
-        SaveManager.Instance.HasStoryFlag(Enemies.BossTrigger.DefeatedFlagFor(requiredDefeatedBossID)));
+    private bool PrerequisiteMet => string.IsNullOrEmpty(requiredDefeatedBossID) ||
+        Enemies.BossTrigger.IsStoryFlagSet(Enemies.BossTrigger.DefeatedFlagFor(requiredDefeatedBossID));
     public bool IsDefeated => (respawnOnlyAfterRest && defeatedSpawners.Contains(SpawnerKey)) || BossStaysDefeated;
 
     private bool BossStaysDefeated => stayDefeatedAfterBossWin && !forcedSpawnAllowed && !string.IsNullOrEmpty(bossID)
-        && SaveManager.Instance != null && SaveManager.Instance.HasStoryFlag(Enemies.BossTrigger.DefeatedFlagFor(bossID));
+        && Enemies.BossTrigger.IsStoryFlagSet(Enemies.BossTrigger.DefeatedFlagFor(bossID));
 
     private string SpawnerKey
     {
@@ -62,7 +73,7 @@ public class PrefabSpawner : MonoBehaviour
     public static void ResetAllDefeated()
     {
         defeatedSpawners.Clear();
-        OnDefeatedReset?.Invoke();
+        Services.Get<EventBus>().Publish(new DefeatedReset());
     }
 
     public static void ClearDefeated()
@@ -74,7 +85,7 @@ public class PrefabSpawner : MonoBehaviour
     private static void ResetStatics()
     {
         defeatedSpawners.Clear();
-        OnDefeatedReset = null;
+        cachedMainCamera = null;
     }
 
     private void Awake()
@@ -97,7 +108,7 @@ public class PrefabSpawner : MonoBehaviour
 
     private void OnEnable()
     {
-        OnDefeatedReset += HandleDefeatedReset;
+        if (Services.TryGet(out EventBus bus)) bus.Subscribe<DefeatedReset>(HandleDefeatedReset);
     }
 
     private void Start()
@@ -113,11 +124,15 @@ public class PrefabSpawner : MonoBehaviour
         if (enemyAlive && spawnedEnemy == null)
             HandleEnemyKilled();
 
-        if (GameManager.Instance == null) return;
+        if (!Services.TryGet(out IGameStateService gameState)) return;
 
-        bool isCurrentArea = GameManager.Instance.CurrentAreaSide == targetAreaSide;
+        bool isCurrentArea = gameState.CurrentAreaSide == targetAreaSide;
 
         if (!isCurrentArea && spawnedEnemy != null)
+        {
+            DespawnEnemy();
+        }
+        else if (enemyAlive && spawnedEnemy != null && ShouldDespawnForDistance())
         {
             DespawnEnemy();
         }
@@ -141,10 +156,10 @@ public class PrefabSpawner : MonoBehaviour
         spawnedHealth = null;
     }
 
-    private void HandleDefeatedReset()
+    private void HandleDefeatedReset(DefeatedReset evt)
     {
         if (spawnedEnemy != null && spawnedEnemy.activeSelf && enemyAlive) return;
-        if (GameManager.Instance != null && GameManager.Instance.CurrentAreaSide != targetAreaSide) return;
+        if (Services.TryGet(out IGameStateService gameState) && gameState.CurrentAreaSide != targetAreaSide) return;
 
         DespawnEnemy();
         TrySpawn();
@@ -158,6 +173,46 @@ public class PrefabSpawner : MonoBehaviour
         TrySpawn();
     }
 
+    private float ResolveSpawnRadius()
+    {
+        if (fixedSpawnRadius > 0f) return fixedSpawnRadius;
+
+        if (cachedMainCamera == null) cachedMainCamera = Camera.main;
+        Camera cam = cachedMainCamera;
+        if (cam == null || !cam.orthographic) return AutoRadiusFallback;
+
+        float halfWidth = cam.orthographicSize * cam.aspect;
+        return Mathf.Max(halfWidth, cam.orthographicSize) + Mathf.Max(0f, spawnPadding);
+    }
+
+    private bool ProximityGateOpen()
+    {
+        if (!string.IsNullOrEmpty(bossID)) return true;
+        if (forcedSpawnAllowed) return true;
+
+        if (!Services.TryGet(out IPlayerService players) || players.Current == null) return false;
+
+        Vector3 toPlayer = players.Current.transform.position - transform.position;
+        toPlayer.z = 0f;
+
+        float radius = ResolveSpawnRadius();
+        return toPlayer.sqrMagnitude <= radius * radius;
+    }
+
+    private bool ShouldDespawnForDistance()
+    {
+        if (!string.IsNullOrEmpty(bossID)) return false;
+        if (forcedSpawnAllowed) return false;
+
+        if (!Services.TryGet(out IPlayerService players) || players.Current == null) return false;
+
+        Vector3 toPlayer = players.Current.transform.position - transform.position;
+        toPlayer.z = 0f;
+
+        float radius = ResolveSpawnRadius() + Mathf.Max(0f, despawnPadding);
+        return toPlayer.sqrMagnitude > radius * radius;
+    }
+
     public void TrySpawn()
     {
         if (prefabToSpawn == null)
@@ -168,6 +223,10 @@ public class PrefabSpawner : MonoBehaviour
 
         if (spawnedEnemy != null) return;
         if (IsDefeated || !PrerequisiteMet) return;
+
+        if (!Services.TryGet<IGameStateService>(out _)) return;
+
+        if (!ProximityGateOpen()) return;
 
         if (spawnCoroutine != null)
         {
@@ -185,32 +244,38 @@ public class PrefabSpawner : MonoBehaviour
             spawnCoroutine = null;
         }
 
+        bool wasAlive = enemyAlive;
         enemyAlive = false;
         UnhookHealth();
 
         if (spawnedEnemy != null)
         {
-            Destroy(spawnedEnemy);
+            if (wasAlive && pooledEnemy == null)
+            {
+                spawnedEnemy.SetActive(false);
+                pooledEnemy = spawnedEnemy;
+            }
+            else
+            {
+                Destroy(spawnedEnemy);
+            }
             spawnedEnemy = null;
         }
     }
 
     private IEnumerator WaitAndSpawnRoutine()
     {
-        while (GameManager.Instance == null)
-        {
-            yield return null;
-        }
+        IGameStateService gameState = Services.Get<IGameStateService>();
 
-        if (WorldStreamer.Instance != null)
+        if (Services.TryGet(out IWorldStreamService streamer))
         {
-            while (WorldStreamer.Instance.IsAligning)
+            while (streamer.IsAligning)
             {
                 yield return null;
             }
         }
 
-        if (GameManager.Instance.CurrentAreaSide != targetAreaSide || IsDefeated || !PrerequisiteMet)
+        if (gameState.CurrentAreaSide != targetAreaSide || IsDefeated || !PrerequisiteMet)
         {
             spawnCoroutine = null;
             yield break;
@@ -222,7 +287,28 @@ public class PrefabSpawner : MonoBehaviour
             yield break;
         }
 
-        spawnedEnemy = Instantiate(prefabToSpawn, transform.position, transform.rotation);
+        if (!ProximityGateOpen())
+        {
+            spawnCoroutine = null;
+            yield break;
+        }
+
+        if (pooledEnemy != null)
+        {
+            spawnedEnemy = pooledEnemy;
+            pooledEnemy = null;
+            spawnedEnemy.SetActive(true);
+
+            Enemies.Enemy pooled = spawnedEnemy.GetComponentInChildren<Enemies.Enemy>(true);
+            pooled?.ResetForReuse();
+
+            spawnedEnemy.transform.position = transform.position;
+            spawnedEnemy.transform.rotation = transform.rotation;
+        }
+        else
+        {
+            spawnedEnemy = Instantiate(prefabToSpawn, transform.position, transform.rotation);
+        }
         enemyAlive = true;
 
         spawnedHealth = spawnedEnemy.GetComponentInChildren<Enemies.EnemyHealth>(true);
@@ -246,7 +332,7 @@ public class PrefabSpawner : MonoBehaviour
 
     private void OnDisable()
     {
-        OnDefeatedReset -= HandleDefeatedReset;
+        if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<DefeatedReset>(HandleDefeatedReset);
         DespawnEnemy();
     }
 

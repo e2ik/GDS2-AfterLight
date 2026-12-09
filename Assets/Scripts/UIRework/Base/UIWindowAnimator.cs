@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using UnityEngine;
 
@@ -20,8 +19,6 @@ public enum Direction
 [RequireComponent(typeof(CanvasGroup))]
 public class UIWindowAnimator : MonoBehaviour
 {
-    public static event Action<UIWindowAnimator> OnAnyShown;
-
     [Header("Animation Settings")]
     [SerializeField] private UIAnimationType animationType = UIAnimationType.SlideAndFade;
     [SerializeField] private Direction slideFrom = Direction.Right;
@@ -80,11 +77,11 @@ public class UIWindowAnimator : MonoBehaviour
 
     public void Show(bool freezeplayer = false)
     {
-        OnAnyShown?.Invoke(this);
+        Services.Get<EventBus>().Publish(new UIWindowShown(this));
 
-        if (freezeplayer && GameManager.Instance?.Player?.Controller != null)
+        if (freezeplayer && Services.Get<IPlayerService>().Current?.Controller != null)
         {
-            GameManager.Instance.Player.Controller.InputEnabled = false;
+            Services.Get<IPlayerService>().Current.Controller.InputEnabled = false;
         }
 
         EnsureInitialized();
@@ -159,7 +156,7 @@ public class UIWindowAnimator : MonoBehaviour
 
         if (!show)
         {
-            var controller = GameManager.Instance?.Player?.Controller;
+            var controller = Services.Get<IPlayerService>().Current?.Controller;
             if (controller != null) { controller.InputEnabled = true; }
 
             if (!keepActiveWhenHidden) { gameObject.SetActive(false); }

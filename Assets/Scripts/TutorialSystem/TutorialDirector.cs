@@ -98,23 +98,26 @@ namespace Tutorial
             Instance = this;
             DontDestroyOnLoad(gameObject);
 
-            UIWindowAnimator.OnAnyShown += HandleAnyWindowShown;
-            TutorialEvents.OnRaised += HandleTriggerEvent;
-            BossTrigger.OnBossEngagementChanged += HandleBossEngagementChanged;
+            if (Services.TryGet(out EventBus bus))
+            {
+                bus.Subscribe<UIWindowShown>(HandleAnyWindowShown);
+                bus.Subscribe<TutorialRaised>(HandleTriggerEvent);
+                bus.Subscribe<BossEngagementChanged>(HandleBossEngagementChanged);
+            }
         }
 
-        private void HandleBossEngagementChanged(bool engaged)
+        private void HandleBossEngagementChanged(BossEngagementChanged evt)
         {
-            if (engaged && IsRunningSequence) AbortActiveSequence();
+            if (evt.AnyBossEngaged && IsRunningSequence) AbortActiveSequence();
         }
 
-        private void HandleTriggerEvent(string key)
+        private void HandleTriggerEvent(TutorialRaised evt)
         {
             if (eventTriggers == null) return;
 
             foreach (EventSequenceTrigger trigger in eventTriggers)
             {
-                if (trigger == null || trigger.sequence == null || trigger.eventKey != key) continue;
+                if (trigger == null || trigger.sequence == null || trigger.eventKey != evt.Key) continue;
 
                 if (!trigger.sequence.CanRepeat && IsSequenceCompleted(trigger.sequence.SequenceID))
                 {
@@ -171,11 +174,11 @@ namespace Tutorial
         {
             ResumeTime();
             StopReactions();
-            if (Instance == this)
+            if (Instance == this && Services.TryGet(out EventBus bus))
             {
-                UIWindowAnimator.OnAnyShown -= HandleAnyWindowShown;
-                TutorialEvents.OnRaised -= HandleTriggerEvent;
-                BossTrigger.OnBossEngagementChanged -= HandleBossEngagementChanged;
+                bus.Unsubscribe<UIWindowShown>(HandleAnyWindowShown);
+                bus.Unsubscribe<TutorialRaised>(HandleTriggerEvent);
+                bus.Unsubscribe<BossEngagementChanged>(HandleBossEngagementChanged);
             }
         }
 
@@ -184,8 +187,9 @@ namespace Tutorial
             if (window != null) excludedWindows.Add(window);
         }
 
-        private void HandleAnyWindowShown(UIWindowAnimator window)
+        private void HandleAnyWindowShown(UIWindowShown evt)
         {
+            UIWindowAnimator window = evt.Window;
             if (excludedWindows.Contains(window)) return;
 
             RaiseWindowEvents(window);
@@ -214,8 +218,8 @@ namespace Tutorial
         private void SaveProgress()
         {
             if (!saveWhenCompleted || TutorialsDisabled) return;
-            if (GameManager.Instance == null || GameManager.Instance.CurrentState != GameManager.GameState.Game) return;
-            SaveManager.Instance?.CommitToDisk();
+            if (!Services.TryGet(out IGameStateService gameState) || gameState.CurrentState != GameManager.GameState.Game) return;
+            Services.Get<ISaveService>().CommitToDisk();
         }
 
         public void LoadCompletedSequences(IEnumerable<string> ids)
@@ -234,7 +238,7 @@ namespace Tutorial
             resumeIndices.Clear();
         }
 
-        public static bool TutorialsDisabled => GameManager.Instance != null && GameManager.Instance.TutorialsDisabled;
+        public static bool TutorialsDisabled => Services.TryGet(out IGameConfigService cfg) && cfg.TutorialsDisabled;
 
         private bool seenCombatThisSequence;
         private float noCombatTimer;
@@ -367,7 +371,7 @@ namespace Tutorial
             StartReactions();
             OnSequenceBegan?.Invoke(sequence);
 
-            Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+            Player player = Services.Get<IPlayerService>().Current;
 
             for (int i = startIndex; i < sequence.Steps.Length; i++)
             {
@@ -452,31 +456,34 @@ namespace Tutorial
         {
             firedReactions.Clear();
             if (listeningForReactions) return;
-            TutorialEvents.OnRaised += HandleReactionEvent;
-            listeningForReactions = true;
+            if (Services.TryGet(out EventBus bus))
+            {
+                bus.Subscribe<TutorialRaised>(HandleReactionEvent);
+                listeningForReactions = true;
+            }
         }
 
         private void StopReactions()
         {
             firedReactions.Clear();
             if (!listeningForReactions) return;
-            TutorialEvents.OnRaised -= HandleReactionEvent;
+            if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<TutorialRaised>(HandleReactionEvent);
             listeningForReactions = false;
         }
 
-        private void HandleReactionEvent(string key)
+        private void HandleReactionEvent(TutorialRaised evt)
         {
             if (activeSequence == null || activeSequence.Reactions == null) return;
 
             foreach (var reaction in activeSequence.Reactions)
             {
-                if (reaction == null || reaction.eventKey != key) continue;
+                if (reaction == null || reaction.eventKey != evt.Key) continue;
                 if (string.IsNullOrEmpty(reaction.speechText)) continue;
                 if (reaction.onlyOnce && firedReactions.Contains(reaction)) continue;
 
                 firedReactions.Add(reaction);
 
-                Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+                Player player = Services.Get<IPlayerService>().Current;
                 if (player != null)
                     TutorialSpeechBubblePool.Instance?.Show(reaction.speechText, player.transform, reaction.duration, reaction.effect);
             }
@@ -501,8 +508,8 @@ namespace Tutorial
 
         public void SetCutsceneState(bool freezeMovement, bool disableInput)
         {
-            PlayerController controller = GameManager.Instance != null && GameManager.Instance.Player != null
-                ? GameManager.Instance.Player.Controller
+            PlayerController controller = Services.Get<IPlayerService>().Current != null
+                ? Services.Get<IPlayerService>().Current.Controller
                 : null;
             if (controller == null) return;
 

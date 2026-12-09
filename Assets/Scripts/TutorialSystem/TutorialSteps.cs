@@ -316,17 +316,17 @@ namespace Tutorial
                 return;
             }
 
-            TutorialEvents.OnRaised += HandleRaised;
+            if (Services.TryGet(out EventBus bus)) bus.Subscribe<TutorialRaised>(HandleRaised);
         }
 
         public void End()
         {
-            TutorialEvents.OnRaised -= HandleRaised;
+            if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<TutorialRaised>(HandleRaised);
         }
 
-        private void HandleRaised(string raisedKey)
+        private void HandleRaised(TutorialRaised evt)
         {
-            if (raisedKey != key) return;
+            if (evt.Key != key) return;
 
             count++;
             if (count >= required) onComplete?.Invoke();
@@ -448,21 +448,21 @@ namespace Tutorial
             baselineY = player.transform.position.y;
             requiredRise = GetPlayerHeight(player) * heightMultiplier;
 
-            TutorialEvents.OnRaised += HandleRaised;
+            if (Services.TryGet(out EventBus bus)) bus.Subscribe<TutorialRaised>(HandleRaised);
             watchRoutine = TutorialDirector.Instance.StartCoroutine(WatchRoutine());
         }
 
         public void End()
         {
-            TutorialEvents.OnRaised -= HandleRaised;
+            if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<TutorialRaised>(HandleRaised);
             if (watchRoutine != null && TutorialDirector.Instance != null)
                 TutorialDirector.Instance.StopCoroutine(watchRoutine);
             watchRoutine = null;
         }
 
-        private void HandleRaised(string key)
+        private void HandleRaised(TutorialRaised evt)
         {
-            if (key == TutorialEvents.PlayerWallJumped) wallJumped = true;
+            if (evt.Key == TutorialEvents.PlayerWallJumped) wallJumped = true;
         }
 
         private System.Collections.IEnumerator WatchRoutine()

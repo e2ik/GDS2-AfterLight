@@ -28,20 +28,20 @@ namespace GameUI
             onConfirm = onConfirmCallback;
             onCancel = onCancelCallback;
 
-            UIManager.Instance.Open(this);
+            Services.Get<IUIService>().Open(this);
         }
 
         private void HandleConfirmClicked()
         {
             UISFX.PlayClick();
-            UIManager.Instance.Close(this);
+            Services.Get<IUIService>().Close(this);
             onConfirm?.Invoke();
         }
 
         private void HandleCancelClicked()
         {
             UISFX.PlayClick();
-            UIManager.Instance.Close(this);
+            Services.Get<IUIService>().Close(this);
             onCancel?.Invoke();
         }
     }

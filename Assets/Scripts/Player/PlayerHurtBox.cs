@@ -21,7 +21,6 @@ public class PlayerHurtBox : MonoBehaviour
     private bool pendingIgnoreDirection;
     private float pendingTimer;
 
-    public static event Action<HitBox, bool> AnyAttackDodged;
     private static HitBox lastDodgedHitbox;
     private static float lastDodgedTime;
     private const float DodgeRepeatWindow = 0.5f;
@@ -118,7 +117,7 @@ public class PlayerHurtBox : MonoBehaviour
         bool isUnparryable = hitbox.AttackForce == AttackForce.Heavy && (combatController == null || !combatController.CanParryHeavy);
         bool isProjectile = hitbox.GetComponentInParent<Enemies.ProjectileScripts.Projectile>() != null;
         bool ignoreParryDirection = hitbox.IgnoreParryDirection
-                                    || (GameManager.Instance != null && GameManager.Instance.ProjectilesIgnoreParryDirection && isProjectile);
+                                    || (Services.TryGet(out IGameConfigService cfg) && cfg.ProjectilesIgnoreParryDirection && isProjectile);
 
         if (parryWindowOpen && !isUnparryable && combatController != null && combatController.CheckParry(hitbox.ParryDirection, ignoreParryDirection))
         {
@@ -198,7 +197,7 @@ public class PlayerHurtBox : MonoBehaviour
 
         lastDodgedHitbox = hitbox;
         lastDodgedTime = Time.time;
-        AnyAttackDodged?.Invoke(hitbox, isPerfect);
+        Services.Get<EventBus>().Publish(new AttackDodged(hitbox, isPerfect));
     }
 
     public bool TakeHazardHit(float damage, Vector2 contactPoint, float force, float staggerDuration, Vector2? directionOverride = null, bool dealsDamage = true, bool resetsPlayer = false, AnimationClip hurtClip = null, Color? hurtFlashColor = null)

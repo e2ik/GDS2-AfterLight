@@ -7,12 +7,20 @@ using UnityEngine.InputSystem;
 public class FmodInstanceDebugger : MonoBehaviour
 {
     [SerializeField] private Key logKey = Key.F9;
-    [SerializeField] private bool showOverlay = true;
+    [SerializeField] private bool showOverlay = false;
     [SerializeField] private string pathFilter = "";
     [SerializeField, Min(0.1f)] private float overlayRefresh = 0.5f;
 
     private string overlayText = "";
     private float nextRefresh;
+
+    private void Awake()
+    {
+#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
+        enabled = false;
+        Destroy(this);
+#endif
+    }
 
     private void Update()
     {

@@ -109,7 +109,6 @@ namespace Enemies
         private static int introTriggerCount;
         private bool introRunning;
         public static bool AnyBossIntroRunning => introTriggerCount > 0;
-        public static event Action<bool> OnBossEngagementChanged;
         private CameraFollow2D lockedCamera;
         private PlayerStats engagedStats;
         private Action<int, int, bool> onBossDamaged;
@@ -152,7 +151,7 @@ namespace Enemies
             bool show = useRematchInteractable
                         && activeBossEnemy == null
                         && !deathSequenceRunning
-                        && SaveManager.Instance != null && SaveManager.Instance.HasStoryFlag(DefeatedFlag)
+                        && IsStoryFlagSet(DefeatedFlag)
                         && !BossPresent();
 
             if (show == rematchInteractableShown) return;
@@ -180,17 +179,17 @@ namespace Enemies
 
         private void OnEnable()
         {
-            PlayerStats.OnRespawnStarted += HandleRespawnStarted;
+            if (Services.TryGet(out EventBus bus)) bus.Subscribe<RespawnStarted>(HandleRespawnStarted);
         }
 
         private void OnDisable()
         {
             SetIntroRunning(false);
-            PlayerStats.OnRespawnStarted -= HandleRespawnStarted;
+            if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<RespawnStarted>(HandleRespawnStarted);
             if (activeBossEnemy != null) Disengage();
         }
 
-        private void HandleRespawnStarted()
+        private void HandleRespawnStarted(RespawnStarted evt)
         {
             if (activeBossEnemy != null) Disengage();
         }
@@ -201,8 +200,7 @@ namespace Enemies
             SetDoorsLocked(false);
             BossHealthBarUI.Instance?.Hide();
             
-            if (MusicManager.Instance != null && MusicManager.Instance.IsBossMusicActive)
-                MusicManager.Instance.ExitBossMusicToPrevious();
+            if (Services.TryGet(out EventBus bus)) bus.Publish(new BossFightAborted(this));
 
             CleanupFightSubscriptions();
             hasTriggered = false;
@@ -244,21 +242,22 @@ namespace Enemies
                 isRematch = true;
             }
 
-            if (SaveManager.Instance != null && SaveManager.Instance.HasStoryFlag(bossID))
+            if (IsStoryFlagSet(bossID))
             {
                 TriggerBossFight(player);
                 return;
             }
 
-            if (DialogueManager.Instance == null)
+            IDialogueService dialogue = null;
+            if (!Services.TryGet(out dialogue) || !dialogue.IsAvailable)
             {
                 Debug.LogWarning("[BossTrigger] DialogueManager not found");
                 return;
             }
 
             hasTriggered = true;
-            if(SaveManager.Instance != null)
-                SaveManager.Instance.SetStoryFlag(bossID);
+            if (Services.TryGet(out ISaveService saves) && saves.IsAvailable)
+                saves.SetStoryFlag(bossID);
 
             if (!isRematch || rematchLocksArena) LockCamera();
 
@@ -269,9 +268,9 @@ namespace Enemies
 
             ClearTutorials(player);
             SetIntroRunning(true);
-            DialogueManager.Instance.StartDialogue(introDialogue, player);
+            dialogue.StartDialogue(introDialogue, player);
 
-            if (DialogueManager.Instance.IsDialogueActive)
+            if (dialogue.IsDialogueActive)
             {
                 StartCoroutine(WaitForDialogueEnd(player));
             }
@@ -307,7 +306,8 @@ namespace Enemies
 
         private IEnumerator WaitForDialogueEnd(Player player)
         {
-            yield return new WaitUntil(() => !DialogueManager.Instance.IsDialogueActive);
+            IDialogueService dialogue = Services.Get<IDialogueService>();
+            yield return new WaitUntil(() => !dialogue.IsDialogueActive);
 
             yield return PlayCutscene(introCutscene, player);
             
@@ -317,12 +317,17 @@ namespace Enemies
         public static string DefeatedFlagFor(string id) => id + "_defeated";
         private string DefeatedFlag => DefeatedFlagFor(bossID);
 
-        private bool PrerequisiteMet => string.IsNullOrEmpty(requiredBossID) || (SaveManager.Instance != null &&
-            SaveManager.Instance.HasStoryFlag(DefeatedFlagFor(requiredBossID)));
+        public static bool IsStoryFlagSet(string flag)
+        {
+            if (!Services.TryGet(out ISaveService saves)) return false;
+            return saves.IsAvailable && saves.HasStoryFlag(flag);
+        }
+
+        private bool PrerequisiteMet => string.IsNullOrEmpty(requiredBossID) || IsStoryFlagSet(DefeatedFlagFor(requiredBossID));
 
         private void TriggerBossFight(Player player)
         {
-            if (SaveManager.Instance != null && SaveManager.Instance.HasStoryFlag(DefeatedFlag)) isRematch = true;
+            if (IsStoryFlagSet(DefeatedFlag)) isRematch = true;
 
             Enemy bossEnemy = bossSpawner != null ? bossSpawner.SpawnedEnemy?.GetComponent<Enemy>() : null;
 
@@ -341,12 +346,7 @@ namespace Enemies
                 bool lockArena = !isRematch || rematchLocksArena;
                 bool playDeathDialogue = !isRematch || rematchPlaysDeathDialogue;
 
-                if (playMusic)
-                {
-                    MusicManager.Instance?.ClearLocalParameters();
-                    SetPhaseMusicLabel(bossEnemy.Phase);
-                    MusicManager.Instance?.SwitchMusic(bossMusicEvent, isBossMusic: true);
-                }
+                Services.Get<EventBus>().Publish(new BossFightStarted(this, bossEnemy.Phase, playMusic));
                 if (showHealthBar) BossHealthBarUI.Instance?.Initialize(bossEnemy.Context.Health.CurrentHealth, bossEnemy.Context.Health.MaxHealth, bossName);
 
                 activeBossEnemy = bossEnemy;
@@ -375,10 +375,7 @@ namespace Enemies
 
                 onBossDamaged = (amount, currentHealth, isCrit) =>
                 {
-                    if (playMusic)
-                    {
-                        MusicManager.Instance?.SetBossIntensity((float)currentHealth / bossEnemy.Context.Health.MaxHealth, phaseFullIntensityHealths[phaseCount - 1]);
-                    }
+                    Services.Get<EventBus>().Publish(new BossDamaged(this, (float)currentHealth / bossEnemy.Context.Health.MaxHealth, playMusic ? phaseFullIntensityHealths[phaseCount - 1] : 0f, playMusic));
                     if (showHealthBar) BossHealthBarUI.Instance?.SetHealth(currentHealth, bossEnemy.Context.Health.MaxHealth);
                 };
                 
@@ -388,13 +385,12 @@ namespace Enemies
                     bossDefeated = true;
                     hasTriggered = false;
                     defeatedBossObject = bossObject;
-                    if (SaveManager.Instance != null) SaveManager.Instance.SetStoryFlag(DefeatedFlag);
+                    if (Services.TryGet(out ISaveService saves) && saves.IsAvailable) saves.SetStoryFlag(DefeatedFlag);
                     ReleaseCamera();
                     SetDoorsLocked(false);
                     
-                    if (playMusic) 
-                        MusicManager.Instance?.ExitBossMusicToPrevious();
-                    
+                    Services.Get<EventBus>().Publish(new BossFightEnded(this, playMusic));
+
                     BossHealthBarUI.Instance?.Hide();
                     CleanupFightSubscriptions();
 
@@ -432,8 +428,7 @@ namespace Enemies
                 return;
             }
             
-            if(playMusic)
-                MusicManager.Instance?.ExitBossMusicToPrevious();
+            Services.Get<EventBus>().Publish(new BossDialogueStarted(this, playMusic));
 
             endCreditsPending = ShouldPlayEndCredits;
             StartCoroutine(PlayDeathDialogueThenFinalize(boss, player));
@@ -456,18 +451,17 @@ namespace Enemies
                 if (activeBossEnemy != boss)
                     yield break;
 
-                if (playDialogue && phaseTransitionDialogue != null && DialogueManager.Instance != null)
+                if (playDialogue && phaseTransitionDialogue != null && Services.TryGet(out IDialogueService dialogue) && dialogue.IsAvailable)
                 {
-                    DialogueManager.Instance.StartDialogue(phaseTransitionDialogue, player);
+                    dialogue.StartDialogue(phaseTransitionDialogue, player);
 
-                    if (DialogueManager.Instance.IsDialogueActive)
+                    if (dialogue.IsDialogueActive)
                     {
                         dialoguePlayed = true;
                         
-                        if(playMusic)
-                            MusicManager.Instance?.ExitBossMusicToPrevious();
+                        Services.Get<EventBus>().Publish(new BossDialogueStarted(this, playMusic));
                         
-                        yield return new WaitUntil(() => !DialogueManager.Instance.IsDialogueActive);
+                        yield return new WaitUntil(() => !dialogue.IsDialogueActive);
                     }
                 }
 
@@ -485,17 +479,7 @@ namespace Enemies
                 if (showHealthBar)
                     BossHealthBarUI.Instance?.PlayRefill(health.MaxHealth, health.MaxHealth, refillDuration);
 
-                if (playMusic)
-                {
-                    SetPhaseMusicLabel(boss.Phase + 1);
-                    
-                    if(dialoguePlayed)
-                        MusicManager.Instance?.SwitchMusic(bossMusicEvent, isBossMusic: true);
-                    else
-                        MusicManager.Instance?.PlayMusic(bossMusicEvent);
-                    
-                    MusicManager.Instance?.SetBossIntensity(1f);
-                }
+                Services.Get<EventBus>().Publish(new BossPhaseChanged(this, boss.Phase + 1, playMusic, dialoguePlayed));
 
                 yield return new WaitForSeconds(refillDuration + resumeDelay);
                 
@@ -531,14 +515,14 @@ namespace Enemies
             bool wasEngaged = AnyBossEngaged;
             engagedTriggerCount = Mathf.Max(0, engagedTriggerCount + (locked ? 1 : -1));
 
-            if (AnyBossEngaged != wasEngaged) OnBossEngagementChanged?.Invoke(AnyBossEngaged);
+            if (AnyBossEngaged != wasEngaged && Services.TryGet(out EventBus bus)) bus.Publish(new BossEngagementChanged(AnyBossEngaged));
         }
 
         private void LockCamera()
         {
             if (cameraLocked || !lockCameraToArena || arenaBounds == null) return;
 
-            lockedCamera = FindFirstObjectByType<CameraFollow2D>();
+            lockedCamera = Services.Get<ICameraService>().Current;
             if (lockedCamera == null) return;
 
             lockedCamera.LockToBounds(arenaBounds.WorldBounds);
@@ -682,12 +666,12 @@ namespace Enemies
             player.Controller.FreezeMovement(true);
             
 
-            if (deathDialogue != null && DialogueManager.Instance != null)
+            if (deathDialogue != null && Services.TryGet(out IDialogueService dialogue) && dialogue.IsAvailable)
             {
-                DialogueManager.Instance.StartDialogue(deathDialogue, player);
+                dialogue.StartDialogue(deathDialogue, player);
                 
-                if (DialogueManager.Instance.IsDialogueActive)
-                    yield return new WaitUntil(() => !DialogueManager.Instance.IsDialogueActive);
+                if (dialogue.IsDialogueActive)
+                    yield return new WaitUntil(() => !dialogue.IsDialogueActive);
             }
 
             bool hasCutscene = !string.IsNullOrEmpty(deathCutscene);
@@ -718,7 +702,7 @@ namespace Enemies
         private IEnumerator EndCreditsRoutine(float delay)
         {
             if (delay > 0f) yield return new WaitForSecondsRealtime(delay);
-            GameManager.Instance?.PlayEndCredits();
+            if (Services.TryGet(out IGameFlowService flow)) flow.PlayEndCredits();
         }
 
         private IEnumerator PlayCutscene(string filename, Player player, Enemy bossEnemy = null)
@@ -736,14 +720,15 @@ namespace Enemies
             CutscenePlayer.Instance.SetCutsceneUIHidden(true);
             AudioManager.ToggleSFXMute();
 
-            Coroutine fadeOut = FadeCanvasController.Instance != null
-                ? FadeCanvasController.Instance.FadeOut(cutsceneFadeOutDuration)
+            Coroutine fadeOut = Services.Get<IFadeService>().IsAvailable
+                ? Services.Get<IFadeService>().FadeOut(cutsceneFadeOutDuration)
                 : null;
             
-            if (MusicManager.Instance != null)
+            IMusicService cutsceneMusic = Services.Get<IMusicService>();
+            if (cutsceneMusic.IsAvailable)
             {
-                MusicManager.Instance.StopMusicForCutscene();
-                yield return new WaitForSecondsRealtime(MusicManager.Instance.StopFadeDuration);
+                cutsceneMusic.StopMusicForCutscene();
+                yield return new WaitForSecondsRealtime(cutsceneMusic.StopFadeDuration);
             }
 
             if (fadeOut != null) yield return fadeOut;
@@ -755,14 +740,14 @@ namespace Enemies
             yield return CutscenePlayer.Instance.Play(filename);
             
             
-            MusicManager.Instance?.RestartMusic();
+            Services.Get<IMusicService>().RestartMusic();
             AudioManager.ToggleSFXMute();
             CutscenePlayer.Instance.SetCutsceneUIHidden(false);
 
             if (endCreditsPending) yield break;
 
-            if (FadeCanvasController.Instance != null)
-                yield return FadeCanvasController.Instance.FadeIn(cutsceneFadeInDuration);
+            if (Services.Get<IFadeService>().IsAvailable)
+                yield return Services.Get<IFadeService>().FadeIn(cutsceneFadeInDuration);
 
             player.Controller.FreezeMovement(false);
 
@@ -771,8 +756,8 @@ namespace Enemies
 
                 Transform followTarget = null;
 
-                if (GameManager.Instance != null && GameManager.Instance.Player != null)
-                    followTarget = GameManager.Instance.Player.transform;
+                if (Services.Get<IPlayerService>().Current != null)
+                    followTarget = Services.Get<IPlayerService>().Current.transform;
 
                 if (followTarget != null && thoughtLines != null)
                     StartCoroutine(PlaySpeechLinesRoutine(thoughtLines, followTarget));
@@ -791,14 +776,20 @@ namespace Enemies
             }
         }
         
-        private void SetPhaseMusicLabel(int phase)
+        public EventReference BossMusicEvent => bossMusicEvent;
+
+        public bool TryGetPhaseMusicLabel(int phase, out string parameter, out string label)
         {
-            if (string.IsNullOrEmpty(musicPhaseParameter) || phaseMusicLabels == null) return;
+            parameter = musicPhaseParameter;
+            label = null;
+
+            if (string.IsNullOrEmpty(musicPhaseParameter) || phaseMusicLabels == null) return false;
 
             int index = phase - 1;
-            if (index < 0 || index >= phaseMusicLabels.Length) return;
+            if (index < 0 || index >= phaseMusicLabels.Length) return false;
 
-            MusicManager.Instance?.SetLocalParameterLabel(musicPhaseParameter, phaseMusicLabels[index]);
+            label = phaseMusicLabels[index];
+            return true;
         }
     }
 }

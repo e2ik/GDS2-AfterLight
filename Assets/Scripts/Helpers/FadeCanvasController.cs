@@ -1,25 +1,31 @@
 using System.Collections;
 using UnityEngine;
 
-public class FadeCanvasController : MonoBehaviour
+public class FadeCanvasController : MonoBehaviour, IFadeService
 {
-    public static FadeCanvasController Instance { get; private set; }
-
     [SerializeField] private CanvasGroup canvasGroup;
 
     public CanvasGroup Group => canvasGroup;
+
+    public bool IsAvailable => true;
+
+    private void OnDestroy()
+    {
+        if (Services.TryGet(out IFadeService current) && ReferenceEquals(current, this))
+            Services.Register<IFadeService>(NullFadeService.Instance);
+    }
 
     private Coroutine fadeRoutine;
 
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (Services.TryGet(out IFadeService existing) && existing is FadeCanvasController other && other != null && other != this)
         {
             Destroy(gameObject);
             return;
         }
 
-        Instance = this;
+        Services.Register<IFadeService>(this);
         if (transform.parent == null) DontDestroyOnLoad(gameObject);
 
         if (canvasGroup == null) canvasGroup = GetComponent<CanvasGroup>();

@@ -19,12 +19,19 @@ public class PlayerHitBarks : MonoBehaviour
         if (target == null) target = transform;
     }
 
-    private void OnEnable() => TutorialEvents.OnRaised += HandleEvent;
-    private void OnDisable() => TutorialEvents.OnRaised -= HandleEvent;
-
-    private void HandleEvent(string key)
+    private void OnEnable()
     {
-        if (key != TutorialEvents.PlayerHit) return;
+        if (Services.TryGet(out EventBus bus)) bus.Subscribe<TutorialRaised>(HandleEvent);
+    }
+
+    private void OnDisable()
+    {
+        if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<TutorialRaised>(HandleEvent);
+    }
+
+    private void HandleEvent(TutorialRaised evt)
+    {
+        if (evt.Key != TutorialEvents.PlayerHit) return;
         if (lines == null || lines.Length == 0) return;
         if (Time.time < nextAllowedTime) return;
         if (skipDuringTutorials && TutorialDirector.Instance != null && TutorialDirector.Instance.IsRunningSequence) return;

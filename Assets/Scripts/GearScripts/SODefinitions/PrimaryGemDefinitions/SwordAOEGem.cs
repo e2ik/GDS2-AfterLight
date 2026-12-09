@@ -9,8 +9,6 @@ public class SwordAOEGem : PrimaryGemBehaviourDefinition
 
     public override void Execute(AttackContext context, float baseDamage, float chargeAmount = 0f)
     {
-        Debug.Log("Spin To Win");
-
         GameObject player = GameObject.FindGameObjectWithTag("Player");
         if (player == null)
         {

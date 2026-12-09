@@ -75,18 +75,18 @@ public class BiDirectionalObject : MonoBehaviour
 
     private void OnEnable()
     {
-        Enemies.BossTrigger.OnBossEngagementChanged += HandleBossEngagementChanged;
+        Services.Get<EventBus>().Subscribe<Enemies.BossEngagementChanged>(HandleBossEngagementChanged);
         if (lockDuringBossFights && box != null) SetBossLocked(Enemies.BossTrigger.AnyBossEngaged);
     }
 
-    private void HandleBossEngagementChanged(bool engaged)
+    private void HandleBossEngagementChanged(Enemies.BossEngagementChanged evt)
     {
-        if (lockDuringBossFights) SetBossLocked(engaged);
+        if (lockDuringBossFights) SetBossLocked(evt.AnyBossEngaged);
     }
 
     private void OnDisable()
     {
-        Enemies.BossTrigger.OnBossEngagementChanged -= HandleBossEngagementChanged;
+        Services.Get<EventBus>().Unsubscribe<Enemies.BossEngagementChanged>(HandleBossEngagementChanged);
         occupants.Clear();
         openedFromSide = Side.None;
     }

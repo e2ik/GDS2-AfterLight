@@ -50,9 +50,9 @@ namespace Enemies
         {
             if (target != null) return;
 
-            if (GameManager.Instance != null && GameManager.Instance.Player != null)
+            if (Services.Get<IPlayerService>().Current != null)
             {
-                target = GameManager.Instance.Player.transform;
+                target = Services.Get<IPlayerService>().Current.transform;
             }
             else if (autoFindPlayerByTag)
             {

@@ -100,7 +100,7 @@ namespace Tutorial
         private void OnEnable()
         {
             TrySubscribe();
-            InputManager.OnDeviceChanged += HandleDeviceChanged;
+            if (Services.TryGet(out EventBus bus)) bus.Subscribe<DeviceChanged>(HandleDeviceChanged);
             InputSystem.onActionChange += HandleActionChange;
 
             if (continueAction != null && continueAction.action != null)
@@ -113,7 +113,7 @@ namespace Tutorial
         private void OnDisable()
         {
             Unsubscribe();
-            InputManager.OnDeviceChanged -= HandleDeviceChanged;
+            if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<DeviceChanged>(HandleDeviceChanged);
             InputSystem.onActionChange -= HandleActionChange;
 
             if (continueAction != null && continueAction.action != null)
@@ -253,7 +253,7 @@ namespace Tutorial
             if (layoutRoot != null) LayoutRebuilder.ForceRebuildLayoutImmediate(layoutRoot);
         }
 
-        private void HandleDeviceChanged(InputDeviceType device)
+        private void HandleDeviceChanged(DeviceChanged evt)
         {
             if (!string.IsNullOrEmpty(rawPromptText)) ApplyPromptText();
         }

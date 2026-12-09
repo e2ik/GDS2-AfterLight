@@ -253,10 +253,11 @@ public class MusicIntensityDriver : MonoBehaviour
 
     private void Update()
     {
-        MusicManager music = MusicManager.Instance;
-        if (music == null || !TryCacheRange()) return;
+        IMusicService music;
+        if (!Services.TryGet(out music)) return;
+        if (!music.IsAvailable || !TryCacheRange()) return;
 
-        if (GameManager.Instance != null && GameManager.Instance.CurrentState == GameManager.GameState.Title)
+        if (Services.TryGet(out IGameStateService gameState) && gameState.CurrentState == GameManager.GameState.Title)
             intensityUnlocked = false;
 
         RefreshPlaying();
@@ -545,7 +546,7 @@ public class MusicIntensityDriver : MonoBehaviour
     {
         if (gameCamera != null && gameCamera.isActiveAndEnabled) return gameCamera;
 
-        CameraFollow2D follow = FindFirstObjectByType<CameraFollow2D>();
+        CameraFollow2D follow = Services.Get<ICameraService>().Current;
         gameCamera = follow != null ? follow.GetComponent<Camera>() : Camera.main;
         return gameCamera;
     }

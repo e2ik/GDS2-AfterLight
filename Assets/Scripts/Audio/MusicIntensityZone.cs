@@ -38,7 +38,7 @@ public class MusicIntensityZone : MonoBehaviour
     {
         if (zone == null || !zone.enabled) return false;
 
-        Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+        Player player = Services.Get<IPlayerService>().Current;
         if (player == null || player.Controller == null) return false;
 
         return zone.OverlapPoint(player.Controller.BodyBounds.center);

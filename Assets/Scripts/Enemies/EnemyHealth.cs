@@ -63,8 +63,6 @@ namespace Enemies
         public bool Invulnerable { get; set; }
         private bool deathFinalized;
 
-        public static event Action<EnemyHealth, DamageInfo> AnyEnemyDamaged;
-
         private AttackEvents attackEvents;
 
         private void Awake()
@@ -106,6 +104,14 @@ namespace Enemies
             CurrentHealth = Mathf.Clamp(Mathf.RoundToInt(target * ratio), 1, target);
         }
 
+        public void RefreshHealthScaling()
+        {
+            scaledMaxHealth = maxHealth;
+            CurrentHealth = maxHealth;
+            if (allowHealthScaling)
+                ApplyHealthScaling(EnemyHealthScalingZone.GetMultiplier(ScalingScene));
+        }
+
         public void ApplyDamage(int amount, bool isDot = false)
         {
             ApplyDamage(new DamageInfo
@@ -126,7 +132,7 @@ namespace Enemies
 
             OnDamaged?.Invoke(info.Amount, CurrentHealth, info.DamageType == EDamageType.Dot);
             OnDamageTaken?.Invoke(info);
-            AnyEnemyDamaged?.Invoke(this, info);
+            Services.Get<EventBus>().Publish(new EnemyDamaged(this, info));
             RaiseTutorialHitEvents(info);
 
             if (CurrentHealth == 0)
@@ -179,7 +185,7 @@ namespace Enemies
             float dotRatio = dotSourceDamage >= 0 && damage > 0 ? Mathf.Clamp01((float)dotSourceDamage / damage) : 1f;
 
             int blocked = 0;
-            bool oneHitKill = GameManager.Instance != null && GameManager.Instance.OneHitKillEnemies;
+            bool oneHitKill = Services.TryGet(out IGameConfigService cfg) && cfg.OneHitKillEnemies;
             bool bonus = !oneHitKill && attackEvents != null && attackEvents.IsPlayerBonusActive();
 
             if (oneHitKill)

@@ -5,10 +5,8 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 using Tutorial;
 
-public class SaveManager : MonoBehaviour
+public class SaveManager : MonoBehaviour, ISaveService
 {
-    public static SaveManager Instance { get; private set; }
-
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")]
     private static extern void SyncSaveFilesToIndexedDB();
@@ -22,10 +20,18 @@ public class SaveManager : MonoBehaviour
     private SaveData _currentSaveData;
     public SaveData GetSaveData() => _currentSaveData;
 
+    public bool IsAvailable => true;
+
+    private void OnDestroy()
+    {
+        if (Services.TryGet(out ISaveService current) && ReferenceEquals(current, this))
+            Services.Register<ISaveService>(NullSaveService.Instance);
+    }
+
     private void Awake()
     {
-        if (Instance != null && Instance != this) { Destroy(gameObject); return; }
-        Instance = this;
+        if (Services.TryGet(out ISaveService existing) && existing is SaveManager other && other != null && other != this) { Destroy(gameObject); return; }
+        Services.Register<ISaveService>(this);
         DontDestroyOnLoad(gameObject);
 
         if (HasSaveFile)
@@ -69,7 +75,7 @@ public class SaveManager : MonoBehaviour
     {
         if (_currentSaveData == null) return;
 
-        Player player = FindFirstObjectByType<Player>();
+        Player player = Services.Get<IPlayerService>().Current;
         if (player != null && player.Equipment != null)
         {
             WriteEquipmentToSaveData(player.Equipment);
@@ -152,7 +158,7 @@ public class SaveManager : MonoBehaviour
             _currentSaveData.progress.unlockedFastTravelIDs = worldMapState.ToSaveIDs();
         }
 
-        Player player = FindFirstObjectByType<Player>();
+        Player player = Services.Get<IPlayerService>().Current;
         if (player != null)
         {
             if (player.Inventory != null)
@@ -171,7 +177,7 @@ public class SaveManager : MonoBehaviour
 
     public void SaveProgressAtLocation(string sceneName, string anchorID)
     {
-        AreaSide currentSide = GameManager.Instance != null ? GameManager.Instance.CurrentAreaSide : AreaSide.Exterior;
+        AreaSide currentSide = Services.TryGet(out IGameStateService gameState) ? gameState.CurrentAreaSide : AreaSide.Exterior;
         SaveProgressAtLocation(sceneName, anchorID, currentSide);
     }
 

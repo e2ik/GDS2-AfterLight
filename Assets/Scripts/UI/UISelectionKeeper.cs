@@ -62,8 +62,8 @@ public class UISelectionKeeper : MonoBehaviour
     {
         if (!restrictToTopWindow || go == null || lastValidSelection == null) return false;
 
-        GameUI.UIManager manager = GameUI.UIManager.Instance;
-        if (manager == null || !manager.HasOpenWindows) return false;
+        IUIService manager;
+        if (!Services.TryGet(out manager) || !manager.HasOpenWindows) return false;
 
         GameUI.UIWindow previousWindow = lastValidSelection.GetComponentInParent<GameUI.UIWindow>();
         if (previousWindow == null || !manager.IsTopmost(previousWindow)) return false;
@@ -123,8 +123,9 @@ public class UISelectionKeeper : MonoBehaviour
 
     private static bool IsMenuOpen()
     {
-        GameUI.UIManager manager = GameUI.UIManager.Instance;
-        return manager == null || manager.HasOpenWindows;
+        IUIService manager;
+        if (!Services.TryGet(out manager)) { return true; }
+        return manager.HasOpenWindows;
     }
 
     private bool NavigationPressed()

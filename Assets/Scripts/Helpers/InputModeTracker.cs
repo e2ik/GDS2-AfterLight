@@ -11,12 +11,16 @@ public class InputModeTracker : MonoBehaviour
 
     public static void ForceNonMouse() => IsUsingMouse = false;
 
+    private static InputModeTracker _instance;
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Bootstrap()
     {
+        if (_instance != null) return;
+
         GameObject go = new GameObject("InputModeTracker");
         DontDestroyOnLoad(go);
-        go.AddComponent<InputModeTracker>();
+        _instance = go.AddComponent<InputModeTracker>();
     }
 
     private void Update()

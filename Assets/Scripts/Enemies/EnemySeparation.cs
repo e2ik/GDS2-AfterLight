@@ -7,6 +7,8 @@ namespace Enemies.ModuleScripts.Movement
     {
         private static readonly List<Collider2D> results = new List<Collider2D>();
         private static readonly HashSet<Rigidbody2D> counted = new HashSet<Rigidbody2D>();
+        private static readonly Dictionary<Rigidbody2D, Enemy> enemyCache = new Dictionary<Rigidbody2D, Enemy>();
+        private static readonly List<Rigidbody2D> staleEnemyKeys = new List<Rigidbody2D>();
 
         public static Vector2 GetPush(EnemyContext ctx, float radius, float strength, LayerMask mask)
         {
@@ -26,7 +28,15 @@ namespace Enemies.ModuleScripts.Movement
             {
                 Rigidbody2D other = col.attachedRigidbody;
                 if (other == null || other == ctx.Body || !counted.Add(other)) continue;
-                if (other.GetComponent<Enemy>() == null) continue;
+
+                if (!enemyCache.TryGetValue(other, out Enemy enemy))
+                {
+                    if (enemyCache.Count > 64) PruneEnemyCache();
+                    enemy = other.GetComponent<Enemy>();
+                    enemyCache[other] = enemy;
+                }
+
+                if (enemy == null) continue;
 
                 Vector2 away = self - other.position;
                 float distance = away.magnitude;
@@ -41,6 +51,16 @@ namespace Enemies.ModuleScripts.Movement
             }
 
             return push * strength;
+        }
+
+        private static void PruneEnemyCache()
+        {
+            staleEnemyKeys.Clear();
+            foreach (KeyValuePair<Rigidbody2D, Enemy> pair in enemyCache)
+            {
+                if (pair.Key == null) staleEnemyKeys.Add(pair.Key);
+            }
+            foreach (Rigidbody2D key in staleEnemyKeys) enemyCache.Remove(key);
         }
     }
 }

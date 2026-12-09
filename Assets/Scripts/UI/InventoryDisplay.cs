@@ -421,7 +421,7 @@ public class InventoryDisplay : GameUI.UIWindow
     private Color GetCharacterRarityColor(ERarity rarity)
     {
         if (!useCustomCharacterRarityColors)
-            return GameManager.Instance != null ? GameManager.Instance.GetRarityColor(rarity) : Color.white;
+            return Services.TryGet(out IGameConfigService cfg) ? cfg.GetRarityColor(rarity) : Color.white;
 
         switch (rarity)
         {
@@ -435,7 +435,7 @@ public class InventoryDisplay : GameUI.UIWindow
     private Color GetCharacterRestColor(Image part, Color baseColor)
     {
         if (!tintCharacterByRarity) return baseColor;
-        if (!useCustomCharacterRarityColors && GameManager.Instance == null) return baseColor;
+        if (!useCustomCharacterRarityColors && !Services.TryGet<IGameConfigService>(out _)) return baseColor;
 
         ERarity? rarity = GetCharacterPartRarity(part);
         if (!rarity.HasValue) return baseColor;
@@ -615,9 +615,9 @@ public class InventoryDisplay : GameUI.UIWindow
 
         EventSystem.current?.SetSelectedGameObject(null);
 
-        if (ItemTooltip.Instance != null)
+        if (Services.TryGet(out IItemTooltipService tooltip))
         {
-            ItemTooltip.Instance.HideTooltip();
+            tooltip.HideTooltip();
         }
     }
 
@@ -631,7 +631,7 @@ public class InventoryDisplay : GameUI.UIWindow
             return;
         }
 
-        if (ItemTooltip.Instance != null) ItemTooltip.Instance.HideTooltip();
+        if (Services.TryGet(out IItemTooltipService tooltip)) tooltip.HideTooltip();
 
         openLoreSetID = loreSet.SetID;
         // if (statsAndGearAnimator != null) statsAndGearAnimator.Hide();
@@ -760,7 +760,7 @@ public class InventoryDisplay : GameUI.UIWindow
     private void OnDeleteWorseGearPressed()
     {
         if (!IsOpen || invManager == null || equipManager == null) return;
-        if (GameUI.UIManager.Instance != null && !GameUI.UIManager.Instance.IsTopmost(this)) return;
+        if (Services.TryGet(out IUIService ui) && !ui.IsTopmost(this)) return;
 
         List<object> worse = ItemActionFactory.GetWorseItems(invManager, equipManager, keepNewGear);
         if (worse.Count == 0)
@@ -830,7 +830,7 @@ public class InventoryDisplay : GameUI.UIWindow
 
     private void CycleFilter(int step)
     {
-        if (GameUI.UIManager.Instance == null || !GameUI.UIManager.Instance.IsTopmost(this)) { return; }
+        if (!Services.TryGet(out IUIService ui) || !ui.IsTopmost(this)) { return; }
 
         int count = System.Enum.GetValues(typeof(InventoryFilter)).Length;
         int next = ((int)currentFilter + step + count) % count;

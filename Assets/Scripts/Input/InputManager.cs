@@ -24,8 +24,6 @@ public class InputManager : MonoBehaviour
     public static Gamepad CurrentGamepad { get; private set; }
     public static bool IsUsingGamepad => CurrentDevice != InputDeviceType.KeyboardMouse;
 
-    public static event Action<InputDeviceType> OnDeviceChanged;
-
     [SerializeField] private InputIconDatabase iconDatabase;
     public static InputIconDatabase Icons => Instance != null ? Instance.iconDatabase : null;
 
@@ -195,7 +193,7 @@ public class InputManager : MonoBehaviour
 
         CurrentDevice = device;
         ApplyCursor();
-        OnDeviceChanged?.Invoke(device);
+        Services.Get<EventBus>().Publish(new DeviceChanged(device));
     }
 
     private void ApplyCursor()

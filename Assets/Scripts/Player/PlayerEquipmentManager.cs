@@ -34,6 +34,7 @@ public class PlayerEquipmentManager : MonoBehaviour
     private Dictionary<EGearSlot, GearInstance> equippedGear = new Dictionary<EGearSlot, GearInstance>();
     private PlayerCombatController combatController;
     private PlayerInventoryManager inventory;
+    private PlayerStats playerStats;
 
     public WeaponInstance EquippedWeapon => equippedWeapon;
     public PrimaryGemBehaviourDefinition SpecialAttackDef => specialAttackDef;
@@ -46,6 +47,7 @@ public class PlayerEquipmentManager : MonoBehaviour
     {
         combatController = GetComponent<PlayerCombatController>();
         inventory = GetComponent<PlayerInventoryManager>();
+        playerStats = GetComponent<PlayerStats>();
         InitializeGearSlots();
     }
 
@@ -68,18 +70,24 @@ public class PlayerEquipmentManager : MonoBehaviour
         if (specialAttackDef != null)
             inventory.AddItemToInventory(specialAttackDef.CreateInstance());
 
-        if (startingWeapon != null && equippedWeapon == null)
-        {
-            WeaponInstance startingInstance = startingWeapon.CreateInstance(startingWeaponRarity);
-            inventory.AddItemToInventory(startingInstance);
-            EquipWeapon(startingInstance);
-        }
+        TryEquipStartingWeapon();
 
         // test only
         if (startingSecondaryGem != null && IsSecondaryGemSlotEmpty())
         {
             EquipSecondaryGem(startingSecondaryGem.CreateInstance(startingWeaponRarity));
         }
+    }
+
+    public bool TryEquipStartingWeapon()
+    {
+        if (equippedWeapon != null) return false;
+        if (startingWeapon == null || inventory == null) return false;
+
+        WeaponInstance startingInstance = startingWeapon.CreateInstance(startingWeaponRarity);
+        inventory.AddItemToInventory(startingInstance);
+        EquipWeapon(startingInstance);
+        return true;
     }
 
     public bool IsGemEquipped(SecondaryGemInstance gem)
@@ -303,7 +311,6 @@ public class PlayerEquipmentManager : MonoBehaviour
     {
         float scaledAttackDamage = combatController != null ? combatController.GetScaledAttackDamage() : 0f;
 
-        PlayerStats playerStats = GetComponent<PlayerStats>();
         float totalCrit = (equippedWeapon != null ? equippedWeapon.InstRolledCrit : 0f) + (playerStats != null ? playerStats.TotalCrit : 0f);
 
         AttackContext context = new AttackContext
@@ -318,6 +325,7 @@ public class PlayerEquipmentManager : MonoBehaviour
         if (secondaryGem == null || string.IsNullOrEmpty(secondaryGem.InstTemplateID)) return context;
         
         SecondaryGemBehaviourDefinition secondaryDef = GameDatabase.GetSecondaryTemplateFromID(secondaryGem.InstTemplateID);
+        if (secondaryDef == null) return context;
         if((isAttack && secondaryDef.GemType == SGemType.Attack) || (!isAttack && secondaryDef.GemType == SGemType.Skill)) 
             secondaryDef.Modify(ref context, secondaryGem);
 

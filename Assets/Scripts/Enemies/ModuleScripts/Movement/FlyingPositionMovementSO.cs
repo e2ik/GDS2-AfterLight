@@ -77,7 +77,7 @@ namespace Enemies.ModuleScripts.Movement
 
             if (ignoreTargetJumps)
             {
-                Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+                Player player = Services.Get<IPlayerService>().Current;
                 bool grounded = player != null && player.Controller != null && player.Controller.IsGrounded;
 
                 if (grounded || float.IsNaN(ctx.TargetGroundY)) ctx.TargetGroundY = target.y;

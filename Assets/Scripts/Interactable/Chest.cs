@@ -86,9 +86,9 @@ public class Chest : MonoBehaviour, IInteractable
 
     private void OnEnable()
     {
-        if (SaveManager.Instance != null)
+        if (Services.Get<ISaveService>().IsAvailable)
         {
-            isOpened = SaveManager.Instance.IsChestOpened(chestID);
+            isOpened = Services.Get<ISaveService>().IsChestOpened(chestID);
             if (isOpened)
             {
                 ApplyOpenedVisualState();
@@ -176,9 +176,9 @@ public class Chest : MonoBehaviour, IInteractable
         Tutorial.TutorialEvents.Raise(Tutorial.TutorialEvents.ChestOpened);
         Tutorial.TutorialEvents.Raise(tutorialEventKey);
 
-        if (SaveManager.Instance != null)
+        if (Services.Get<ISaveService>().IsAvailable)
         {
-            SaveManager.Instance.MarkChestOpened(chestID);
+            Services.Get<ISaveService>().MarkChestOpened(chestID);
         }
 
         if (anim != null)

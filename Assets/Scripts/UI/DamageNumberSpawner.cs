@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Enemies;
 using UnityEngine;
 
@@ -34,44 +35,80 @@ public class DamageNumberSpawner : MonoBehaviour
     private bool lastDodgeWasPerfect;
     private float lastRollTierTime = float.NegativeInfinity;
 
+    private readonly Stack<DamageNumber> pool = new Stack<DamageNumber>();
+
     private void OnEnable()
     {
-        EnemyHealth.AnyEnemyDamaged += Spawn;
-        PlayerHurtBox.AnyAttackDodged += SpawnDodge;
+        if (Services.TryGet(out EventBus bus))
+        {
+            bus.Subscribe<EnemyDamaged>(Spawn);
+            bus.Subscribe<AttackDodged>(SpawnDodge);
+        }
     }
 
     private void OnDisable()
     {
-        EnemyHealth.AnyEnemyDamaged -= Spawn;
-        PlayerHurtBox.AnyAttackDodged -= SpawnDodge;
+        if (Services.TryGet(out EventBus bus))
+        {
+            bus.Unsubscribe<EnemyDamaged>(Spawn);
+            bus.Unsubscribe<AttackDodged>(SpawnDodge);
+        }
     }
 
     private Vector3 RandomOffset() => new Vector3(Random.Range(-randomSpawnRangeX, randomSpawnRangeX), 0f, 0f);
 
-    private void Spawn(EnemyHealth enemy, DamageInfo info)
+    private DamageNumber SpawnNumber(Vector3 position)
+    {
+        DamageNumber number = null;
+        while (pool.Count > 0)
+        {
+            number = pool.Pop();
+            if (number != null) break;
+        }
+
+        if (number == null)
+        {
+            number = Instantiate(damageNumberPrefab);
+            number.OnFinished += Return;
+        }
+
+        number.gameObject.SetActive(true);
+        number.transform.position = position;
+        return number;
+    }
+
+    private void Return(DamageNumber number)
+    {
+        number.gameObject.SetActive(false);
+        pool.Push(number);
+    }
+
+    private void Spawn(EnemyDamaged evt)
     {
         if (damageNumberPrefab == null) return;
 
+        DamageInfo info = evt.Info;
+
         Vector3 position = info.Position + spawnOffset + RandomOffset();
-        DamageNumber number = Instantiate(damageNumberPrefab, position, Quaternion.identity);
+        DamageNumber number = SpawnNumber(position);
         number.Show(info);
 
         if (showCombo && info.ComboIndex >= minComboToShow && info.DamageType == EDamageType.Base
             && damageNumberPrefab.HasComboLabel(info.ComboIndex))
         {
-            DamageNumber combo = Instantiate(damageNumberPrefab, position + comboOffset, Quaternion.identity);
+            DamageNumber combo = SpawnNumber(position + comboOffset);
             combo.ShowCombo(info);
         }
 
         if (showBlocked && info.Blocked > 0)
         {
-            DamageNumber blocked = Instantiate(damageNumberPrefab, position + blockedOffset, Quaternion.identity);
+            DamageNumber blocked = SpawnNumber(position + blockedOffset);
             blocked.ShowBlocked(info);
         }
 
         if (showResisted && info.Resisted > 0)
         {
-            DamageNumber resisted = Instantiate(damageNumberPrefab, position + resistedOffset, Quaternion.identity);
+            DamageNumber resisted = SpawnNumber(position + resistedOffset);
             resisted.ShowResisted(info);
         }
 
@@ -81,7 +118,7 @@ public class DamageNumberSpawner : MonoBehaviour
 
     private bool TryGetPlayerPosition(out Vector3 position)
     {
-        Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+        Player player = Services.Get<IPlayerService>().Current;
         position = player != null ? player.transform.position + playerSpawnOffset + RandomOffset() : Vector3.zero;
         return player != null;
     }
@@ -95,12 +132,13 @@ public class DamageNumberSpawner : MonoBehaviour
         lastRollTier = tier;
         lastRollTierTime = Time.time;
 
-        DamageNumber number = Instantiate(damageNumberPrefab, position, Quaternion.identity);
+        DamageNumber number = SpawnNumber(position);
         number.ShowRollTier(tier);
     }
 
-    private void SpawnDodge(HitBox hitbox, bool isPerfect)
+    private void SpawnDodge(AttackDodged evt)
     {
+        bool isPerfect = evt.IsPerfect;
         if (!showDodges || damageNumberPrefab == null) return;
 
         bool onCooldown = Time.time - lastDodgeTime < dodgeCooldown;
@@ -111,7 +149,7 @@ public class DamageNumberSpawner : MonoBehaviour
         lastDodgeTime = Time.time;
         lastDodgeWasPerfect = isPerfect;
 
-        DamageNumber number = Instantiate(damageNumberPrefab, position, Quaternion.identity);
+        DamageNumber number = SpawnNumber(position);
         number.ShowDodge(isPerfect);
     }
 }

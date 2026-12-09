@@ -27,7 +27,7 @@ namespace GameUI
         private void HandleResumeClicked()
         {
             UISFX.PlayClick();
-            UIManager.Instance.Close(this);
+            Services.Get<IUIService>().Close(this);
         }
 
         private void HandleReturnToTitleClicked()
@@ -37,8 +37,8 @@ namespace GameUI
                 "Return to the title screen? Unsaved progress will be lost.",
                 onConfirmCallback: () =>
                 {
-                    UIManager.Instance.Close(this);
-                    GameManager.Instance.ReturnToTitle();
+                    Services.Get<IUIService>().Close(this);
+                    Services.Get<IGameFlowService>().ReturnToTitle();
                 }
             );
         }
@@ -62,7 +62,7 @@ namespace GameUI
         private void HandleSettingsClicked()
         {
             UISFX.PlayClick();
-            UIManager.Instance.Open(settingsWindow);
+            Services.Get<IUIService>().Open(settingsWindow);
         }
     }
 }

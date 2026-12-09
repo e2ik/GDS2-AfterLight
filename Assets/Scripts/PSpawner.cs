@@ -11,12 +11,17 @@ public class PSpawner : MonoBehaviour
         public string key;
         public ParticleSystem prefab;
         [Min(1)] public int initialPoolSize;
+        [Tooltip("Maximum pooled instances kept per key. 0 or less uses the default of 64. When the pool is full and every instance is active, the oldest one is recycled instead of growing.")]
+        public int maxPoolSize;
     }
 
     [SerializeField] private List<ParticleMapping> database = new List<ParticleMapping>();
 
+    private const int DefaultMaxPoolSize = 64;
+
     private Dictionary<string, Queue<ParticleSystem>> _pools;
     private Dictionary<string, ParticleSystem> _prefabs;
+    private Dictionary<string, int> _maxPoolSizes;
 
     private void Awake()
     {
@@ -27,16 +32,18 @@ public class PSpawner : MonoBehaviour
         }
 
         Instance = this;
-        DontDestroyOnLoad(gameObject); // Keeps the spawner and its pool alive across scene loads
+        DontDestroyOnLoad(gameObject);
 
         _pools = new Dictionary<string, Queue<ParticleSystem>>();
         _prefabs = new Dictionary<string, ParticleSystem>();
+        _maxPoolSizes = new Dictionary<string, int>();
 
         foreach (var entry in database)
         {
             if (string.IsNullOrEmpty(entry.key) || entry.prefab == null) continue;
 
             _prefabs[entry.key] = entry.prefab;
+            _maxPoolSizes[entry.key] = entry.maxPoolSize > 0 ? entry.maxPoolSize : DefaultMaxPoolSize;
             Queue<ParticleSystem> poolQueue = new Queue<ParticleSystem>();
 
             for (int i = 0; i < entry.initialPoolSize; i++)
@@ -130,7 +137,24 @@ public class PSpawner : MonoBehaviour
 
         if (ps == null)
         {
-            ps = Instance.CreatePooledInstance(key, Instance._prefabs[key]);
+            if (pool.Count >= Instance._maxPoolSizes[key])
+            {
+                ParticleSystem recycled = pool.Dequeue();
+                if (recycled != null)
+                {
+                    recycled.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    ps = recycled;
+                }
+                else
+                {
+                    ps = Instance.CreatePooledInstance(key, Instance._prefabs[key]);
+                }
+            }
+            else
+            {
+                ps = Instance.CreatePooledInstance(key, Instance._prefabs[key]);
+            }
+
             pool.Enqueue(ps);
         }
 

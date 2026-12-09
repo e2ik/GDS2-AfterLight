@@ -4,11 +4,10 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-public class WorldStreamer : MonoBehaviour
+public class WorldStreamer : MonoBehaviour, IWorldStreamService
 {
     public static WorldStreamer Instance { get; private set; }
 
-    public bool IsFastTraveling { get; set; } = false;
     public bool IsAligning { get; private set; } = false;
     private string currentLoadedStreamedScene;
 
@@ -47,6 +46,12 @@ public class WorldStreamer : MonoBehaviour
             return;
         }
         Instance = this;
+        Services.Register<IWorldStreamService>(this);
+
+        if (Application.platform != RuntimePlatform.WebGLPlayer)
+        {
+            DontDestroyOnLoad(gameObject);
+        }
 
         if (lowBackgroundLoadingPriority) Application.backgroundLoadingPriority = ThreadPriority.Low;
     }
@@ -59,6 +64,14 @@ public class WorldStreamer : MonoBehaviour
     private void OnDisable()
     {
         SceneManager.sceneUnloaded -= HandleSceneUnloaded;
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            Services.Unregister<IWorldStreamService>();
+        }
     }
 
     private void HandleSceneUnloaded(Scene scene)
@@ -93,7 +106,7 @@ public class WorldStreamer : MonoBehaviour
 
     public void StreamAndStitchScene(string sceneToLoad, string sourceAnchorID, string targetAnchorID)
     {
-        if (IsFastTraveling) return;
+        if (Services.TryGet(out IFastTravelService travel) && travel.IsTravelling) return;
         if (string.IsNullOrEmpty(sceneToLoad)) return;
         if (unloadingScenes.Contains(sceneToLoad) || loadingScenes.Contains(sceneToLoad)) return;
 
@@ -115,7 +128,7 @@ public class WorldStreamer : MonoBehaviour
 
     public void UnloadStreamedScene(string sceneName)
     {
-        if (IsFastTraveling) return;
+        if (Services.TryGet(out IFastTravelService travel) && travel.IsTravelling) return;
         if (string.IsNullOrEmpty(sceneName)) return;
         if (loadingScenes.Contains(sceneName) || unloadingScenes.Contains(sceneName) || residentScenes.Contains(sceneName)) return;
 
@@ -180,9 +193,9 @@ public class WorldStreamer : MonoBehaviour
             root.SetActive(false);
         }
 
-        if (GameManager.Instance != null && newlyLoadedScene.IsValid())
+        if (Services.TryGet(out IGameStateService gameState) && newlyLoadedScene.IsValid())
         {
-            AreaSide currentSide = GameManager.Instance.CurrentAreaSide;
+            AreaSide currentSide = gameState.CurrentAreaSide;
 
             foreach (GameObject root in rootObjects)
             {
@@ -268,9 +281,9 @@ public class WorldStreamer : MonoBehaviour
     private bool IsPlayerNearScene(Scene scene)
     {
         if (unloadSafetyRadius <= 0f) return false;
-        if (GameManager.Instance == null || GameManager.Instance.Player == null) return false;
+        if (Services.Get<IPlayerService>().Current == null) return false;
 
-        Vector2 center = GameManager.Instance.Player.transform.position;
+        Vector2 center = Services.Get<IPlayerService>().Current.transform.position;
         ContactFilter2D filter = ContactFilter2D.noFilter;
         filter.useTriggers = false;
 

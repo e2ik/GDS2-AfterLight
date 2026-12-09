@@ -119,8 +119,8 @@ namespace Tutorial
         {
             if (!sequenceActiveFromThisVolume || maxDistanceFromPlayer <= 0f) return;
 
-            Transform player = GameManager.Instance != null && GameManager.Instance.Player != null
-                ? GameManager.Instance.Player.transform
+            Transform player = Services.Get<IPlayerService>().Current != null
+                ? Services.Get<IPlayerService>().Current.transform
                 : null;
             if (player == null) return;
 
@@ -152,8 +152,8 @@ namespace Tutorial
         {
             if (TutorialSpeechBubblePool.Instance == null) return;
 
-            Transform followTarget = GameManager.Instance != null && GameManager.Instance.Player != null
-                ? GameManager.Instance.Player.transform
+            Transform followTarget = Services.Get<IPlayerService>().Current != null
+                ? Services.Get<IPlayerService>().Current.transform
                 : fallbackTarget;
 
             bool useMultipleLines = speechBubbleLines != null && speechBubbleLines.Length > 0;

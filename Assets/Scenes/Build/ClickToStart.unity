@@ -232,6 +232,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 157423134}
+  - component: {fileID: 157423135}
   - component: {fileID: 157423133}
   - component: {fileID: 157423132}
   - component: {fileID: 157423131}
@@ -265,7 +266,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FmodInstanceDebugger
   logKey: 102
-  showOverlay: 1
+  showOverlay: 0
   pathFilter: 
   overlayRefresh: 0.5
 --- !u!114 &157423122
@@ -484,42 +485,55 @@ MonoBehaviour:
   - key: spark
     prefab: {fileID: 525218031157934298, guid: cfe360f1890206848aabc05b477a7387, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
   - key: anticipation
     prefab: {fileID: 5497425098577746589, guid: 3ad1cec5f40777c4d9ea4e8d04c257ba, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
   - key: JumpDust
     prefab: {fileID: 3808574646349885763, guid: d654844c7ca7a4028a99627c117d2f50, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
   - key: PlayerHit
     prefab: {fileID: 4761495741035824944, guid: a2d56de8ab6424f38a73fcc0b18c599a, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
   - key: EnemyHit
     prefab: {fileID: 4761495741035824944, guid: 2bffe2055451b4272ad83de75b03a780, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
   - key: TurnDust
     prefab: {fileID: 7942674913948366880, guid: cd7cbe25b8ad547008de42f07f2ec482, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
   - key: ProjectileExplode
     prefab: {fileID: 5497425098577746589, guid: 6679b307d9c79084b8e7c2bd601a4d4f, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
   - key: FastTravel
     prefab: {fileID: 7942674913948366880, guid: 081d2c84a0d2a4477ba80868242216b5, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
   - key: SwordAOE
     prefab: {fileID: 7942674913948366880, guid: d61bcd65a54e2455cb38c76d9dea061b, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
   - key: DustDashEffect
     prefab: {fileID: 7942674913948366880, guid: 2eceff67d1d024141bdf3a1aaa66715d, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
   - key: Aggro
     prefab: {fileID: 5497425098577746589, guid: 7661e10a0781fa84197669d5e61189a3, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
   - key: wallspark
     prefab: {fileID: 7942674913948366880, guid: 9c28599bc54ffe841922d29602112228, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
   - key: splash
     prefab: {fileID: 2359786052023973350, guid: f301e48b1d0f7e94b9ed01a2ba2525a8, type: 3}
     initialPoolSize: 1
+    maxPoolSize: 0
 --- !u!114 &157423128
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -643,7 +657,6 @@ MonoBehaviour:
   - T01
   playerPrefab: {fileID: 6310612592100663882, guid: 43a7815d30013ac4f87da349fa720dfb, type: 3}
   worldMapState: {fileID: 11400000, guid: f827977728c33c44999097a5fd1e9658, type: 2}
-  saveManager: {fileID: 157423130}
   startupFadeDuration: 0.5
   respawnFadeDuration: 0.5
   introCutsceneFile: IntroCutscene.mp4
@@ -670,6 +683,7 @@ MonoBehaviour:
   spawnAllLegendaries: 0
   skillMeterAlwaysFull: 0
   godMode: 0
+  preventPlayerDeath: 0
   maxConcurrentAttackers: 1
   attackSlotCooldown: 0.3
   extraAttackerChance: 0.33
@@ -692,6 +706,19 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &157423135
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 157423120}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 71600a6d997d99946a12cdef235f1e03, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ServicesMonitor
+  logActiveServicesOnStart: 0
 --- !u!1 &607132998
 GameObject:
   m_ObjectHideFlags: 0

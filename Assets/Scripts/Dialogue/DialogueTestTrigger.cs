@@ -13,13 +13,13 @@ public class DialogueTestTrigger : MonoBehaviour
 
         if (Keyboard.current.tKey.wasPressedThisFrame)
         {
-            if (DialogueManager.Instance == null)
+            if (!Services.Get<IDialogueService>().IsAvailable)
             {
                 Debug.LogWarning("[DialogueTestTrigger] DialogueManager not found.");
                 return;
             }
 
-            DialogueManager.Instance.StartDialogue(testDialogue, player);
+            Services.Get<IDialogueService>().StartDialogue(testDialogue, player);
         }
     }
 }

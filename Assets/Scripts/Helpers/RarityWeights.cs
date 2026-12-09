@@ -26,7 +26,7 @@ public class RarityWeights
 
     public static ERarity RollDefault()
     {
-        RarityWeights defaults = GameManager.Instance != null ? GameManager.Instance.DefaultRarityOdds : null;
+        RarityWeights defaults = Services.TryGet(out IGameConfigService cfg) ? cfg.DefaultRarityOdds : null;
         return (defaults ?? Fallback).Roll();
     }
 

@@ -98,8 +98,9 @@ public class WorldZoneTrigger : MonoBehaviour
 
     private void Run(ZoneAction action)
     {
-        WorldStreamer streamer = WorldStreamer.Instance;
-        if (streamer == null || streamer.IsFastTraveling) return;
+        IWorldStreamService streamer;
+        if (!Services.TryGet(out streamer)) return;
+        if (Services.TryGet(out IFastTravelService travel) && travel.IsTravelling) return;
 
         switch (action)
         {
@@ -137,14 +138,12 @@ public class WorldZoneTrigger : MonoBehaviour
 
     private void UpdateAreaMusic(bool exitRight)
     {
-        if (!switchAreaMusic || MusicManager.Instance == null) return;
+        if (!switchAreaMusic || !Services.Get<IMusicService>().IsAvailable) return;
         
-        WorldStreamer streamer = WorldStreamer.Instance;
-
-        if (streamer != null && streamer.IsFastTraveling)
+        if (Services.TryGet(out IFastTravelService travel) && travel.IsTravelling)
             return;
 
         string enteredScene = exitRight == loadedSceneIsOnRight ? sceneToLoad : gameObject.scene.name;
-        MusicManager.Instance.SetAreaMusicForScene(enteredScene, interruptBoss: false);
+        Services.Get<IMusicService>().SetAreaMusicForScene(enteredScene, interruptBoss: false);
     }
 }

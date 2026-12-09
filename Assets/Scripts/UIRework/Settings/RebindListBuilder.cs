@@ -26,9 +26,7 @@ namespace GameUI
 
         private bool currentlyGamepad;
 
-        public static event System.Action OnBindingsReset;
-
-        public static void NotifyBindingsReset() => OnBindingsReset?.Invoke();
+        public static void NotifyBindingsReset() => Services.Get<EventBus>().Publish(new BindingsReset());
 
         public InputActionAsset ActionAsset
         {
@@ -46,16 +44,16 @@ namespace GameUI
 
         private void Awake()
         {
-            OnBindingsReset += HandleBindingsReset;
+            if (Services.TryGet(out EventBus bus)) bus.Subscribe<BindingsReset>(HandleBindingsReset);
             PopulateRows(useGamepad: startInGamepadMode);
         }
 
         private void OnDestroy()
         {
-            OnBindingsReset -= HandleBindingsReset;
+            if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<BindingsReset>(HandleBindingsReset);
         }
 
-        private void HandleBindingsReset() => PopulateRows(currentlyGamepad);
+        private void HandleBindingsReset(BindingsReset evt) => PopulateRows(currentlyGamepad);
 
         public void ShowKeyboard() => PopulateRows(useGamepad: false);
         public void ShowGamepad() => PopulateRows(useGamepad: true);

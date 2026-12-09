@@ -91,7 +91,7 @@ namespace Enemies
             if (!BonusWindowOpen) { reason = "window closed"; return false; }
             if (bonusZones == null || bonusZones.Length == 0) { reason = "no bonus zones assigned"; return false; }
 
-            Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+            Player player = Services.Get<IPlayerService>().Current;
             if (player == null) { reason = "no player"; return false; }
 
             if (player != cachedPlayer)

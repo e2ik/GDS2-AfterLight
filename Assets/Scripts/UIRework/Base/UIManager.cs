@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 namespace GameUI
 {
-    public class UIManager : MonoBehaviour
+    public class UIManager : MonoBehaviour, IUIService
     {
         public static UIManager Instance { get; private set; }
 
@@ -37,8 +37,17 @@ namespace GameUI
                 return;
             }
             Instance = this;
+            Services.Register<IUIService>(this);
 
             InputRebindSaver.Load(actionAsset);
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Services.Unregister<IUIService>();
+            }
         }
 
         public bool IsTopmost(UIWindow window) => openWindows.Count > 0 && openWindows.Peek() == window;
@@ -67,7 +76,7 @@ namespace GameUI
 
                 if (window.BlocksPlayerInput)
                 {
-                    MusicManager.Instance?.SetPaused(true);
+                    Services.Get<IMusicService>().SetPaused(true);
                 }
             }
         }
@@ -166,7 +175,7 @@ namespace GameUI
 
         private IEnumerator ReleasePlayerRoutine()
         {
-            MusicManager.Instance.SetPaused(false);
+            Services.Get<IMusicService>().SetPaused(false);
             while (AnyClosing()) { yield return null; }
             FinishRelease();
         }
@@ -191,7 +200,7 @@ namespace GameUI
         {
             if (blockedInteraction != null) { return; }
 
-            Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+            Player player = Services.Get<IPlayerService>().Current;
             if (player == null || player.InteractionManager == null) { return; }
 
             blockedInteraction = player.InteractionManager;

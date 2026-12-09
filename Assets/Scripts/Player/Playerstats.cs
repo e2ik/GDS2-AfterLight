@@ -51,13 +51,15 @@ public class PlayerStats : MonoBehaviour
     public float TotalHumanity => baseHumanity + gearHumanityBonus;
     public float TotalCrit => gearCritBonus + gemCritBonus;
     public bool IsDead => currentHealth <= 0f;
-    public bool CanRespawn => FastTravelManager.Instance != null && FastTravelManager.Instance.HasLastVisitedNode;
+    public bool CanRespawn
+    {
+        get { return Services.TryGet(out IFastTravelService fastTravel) && fastTravel.HasLastVisitedNode; }
+    }
 
     public event System.Action<float, float> OnHealthChanged;
     public event System.Action OnStatsRecalculated;
     public event System.Action OnDied;
     public event System.Action OnDamageTaken;
-    public static event System.Action OnRespawnStarted;
 
     private void Awake()
     {
@@ -75,8 +77,8 @@ public class PlayerStats : MonoBehaviour
         if (player != null)
             player.Equipment.OnEquipmentChanged += RecalculateStats;
 
-        if (FastTravelManager.Instance != null)
-            FastTravelManager.Instance.OnFastTravelComplete += HandleRespawnComplete;
+        if (Services.TryGet(out IFastTravelService fastTravel))
+            fastTravel.OnFastTravelComplete += HandleRespawnComplete;
     }
 
     private void OnDisable()
@@ -84,8 +86,8 @@ public class PlayerStats : MonoBehaviour
         if (player != null)
             player.Equipment.OnEquipmentChanged -= RecalculateStats;
 
-        if (FastTravelManager.Instance != null)
-            FastTravelManager.Instance.OnFastTravelComplete -= HandleRespawnComplete;
+        if (Services.TryGet(out IFastTravelService fastTravel))
+            fastTravel.OnFastTravelComplete -= HandleRespawnComplete;
     }
 
     public float GetPotentialAttack()
@@ -231,7 +233,9 @@ public class PlayerStats : MonoBehaviour
         OnStatsRecalculated?.Invoke();
     }
 
-    private static bool GodModeOn => GameManager.Instance != null && GameManager.Instance.GodMode;
+    private static bool GodModeOn => Services.TryGet(out IGameConfigService cfg) && cfg.GodMode;
+
+    private static bool PreventPlayerDeathOn => Services.TryGet(out IGameConfigService cfg) && cfg.PreventPlayerDeath;
 
     public void TakeDamage(float rawDamage)
     {
@@ -258,7 +262,10 @@ public class PlayerStats : MonoBehaviour
         // Debug.Log($"Actual Dmg: {rawDamage} - received dmg: {effectiveDamage} (mitigation:{(1f - mitigationMultiplier):P1}, def:{TotalDefense}). Current Health: {currentHealth}");
 
         if (currentHealth <= 0f)
-            Die();
+        {
+            if (PreventPlayerDeathOn) ReviveFull();
+            else Die();
+        }
     }
 
     public void Heal(float amount)
@@ -271,7 +278,7 @@ public class PlayerStats : MonoBehaviour
 
     public void Crush()
     {
-        if (IsDead || GodModeOn) return;
+        if (IsDead || GodModeOn || PreventPlayerDeathOn) return;
 
         currentHealth = 0f;
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
@@ -315,12 +322,7 @@ public class PlayerStats : MonoBehaviour
         // Debug.Log("Player died.");
 
         if (player != null)
-        {
             player.Controller.CancelClimb();
-            player.CombatController.ForceCancelAttack();
-            player.CombatController.CancelParry();
-            player.CombatController.EndSkill();
-        }
 
         SetInputLocked(true);
 
@@ -352,7 +354,7 @@ public class PlayerStats : MonoBehaviour
 
         deathScreenShown = true;
         GameUI.DeathWindow window = GetDeathWindow();
-        if (window != null) GameUI.UIManager.Instance.Open(window);
+        if (window != null) Services.Get<IUIService>().Open(window);
     }
 
     private IEnumerator WaitForLandingThenSuspend()
@@ -382,27 +384,27 @@ public class PlayerStats : MonoBehaviour
     {
         if (isRespawning) return;
         isRespawning = true;
-        OnRespawnStarted?.Invoke();
+        Services.Get<EventBus>().Publish(new RespawnStarted());
 
         GameUI.DeathWindow window = GetDeathWindow();
-        if (window != null) GameUI.UIManager.Instance.Close(window);
+        if (window != null) Services.Get<IUIService>().Close(window);
 
         StopLandingWait();
         if (player != null) player.Controller.SetPhysicsSuspended(true);
 
         if (CanRespawn)
         {
-            FastTravelManager.Instance.RespawnAtLastFastTravel();
+            Services.Get<IFastTravelService>().RespawnAtLastFastTravel();
         }
-        else if (GameManager.Instance != null)
+        else if (Services.TryGet(out IGameFlowService flow))
         {
             Debug.LogWarning("[PlayerStats] No fast travel point visited this session — respawning at the starting anchor instead.");
 
-            GameManager.Instance.ForceReloadAndRespawnAtStart(FinishRespawn);
+            flow.ForceReloadAndRespawnAtStart(FinishRespawn);
         }
         else
         {
-            Debug.LogWarning("[PlayerStats] No fast travel point visited and no GameManager found; reviving in place.");
+            Debug.LogWarning("[PlayerStats] No fast travel point visited and no game flow service found; reviving in place.");
             FinishRespawn();
         }
     }

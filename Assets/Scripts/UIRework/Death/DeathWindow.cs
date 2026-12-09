@@ -4,14 +4,14 @@ namespace GameUI
     {
         protected override void OnWindowOpened()
         {
-            UIManager.Instance.SuppressCancel = true;
-            MusicManager.Instance?.SetPaused(true);
+            Services.Get<IUIService>().SuppressCancel = true;
+            Services.Get<IMusicService>().SetPaused(true);
         }
 
         protected override void OnWindowClosed()
         {
-            UIManager.Instance.SuppressCancel = false;
-            MusicManager.Instance?.SetPaused(false);
+            Services.Get<IUIService>().SuppressCancel = false;
+            Services.Get<IMusicService>().SetPaused(false);
         }
     }
 }

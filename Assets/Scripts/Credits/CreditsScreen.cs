@@ -399,22 +399,22 @@ public class CreditsScreen : MonoBehaviour
         AcquireInput();
         FreezePlayer();
 
-        if (!creditsMusic.IsNull) MusicManager.Instance?.SwitchMusic(creditsMusic);
+        if (!creditsMusic.IsNull) Services.Get<IMusicService>().SwitchMusic(creditsMusic);
         lastPromptInput = float.NegativeInfinity;
         if (promptGroup != null) promptGroup.alpha = 0f;
         if (promptRoot != null) promptRoot.SetActive(true);
         activeMinDots = creditsMinLeaderDots;
         terminalTargetWidth = 0f;
 
-        FadeCanvasController fader = FadeCanvasController.Instance;
-        if (fader != null && fader.Group != null && fader.Group.alpha < 0.99f)
+        IFadeService fader = Services.Get<IFadeService>();
+        if (fader.IsAvailable && fader.Group != null && fader.Group.alpha < 0.99f)
             yield return fader.FadeOut(screenFadeDuration);
 
         SetBackgroundsActive(true);
         yield return null;
         yield return null;
 
-        if (fader != null) yield return fader.FadeIn(screenFadeDuration);
+        if (fader.IsAvailable) yield return fader.FadeIn(screenFadeDuration);
 
         yield return WaitForBeat();
         yield return FadeGroup(rootGroup, 1f, fadeInDuration);
@@ -440,7 +440,7 @@ public class CreditsScreen : MonoBehaviour
             if (!skipping) yield return WaitOrTap(sectionPause);
         }
 
-        bool fromTitle = GameManager.Instance != null && GameManager.Instance.CreditsFromTitle;
+        bool fromTitle = Services.TryGet(out IGameStateService creditsState) && creditsState.CreditsFromTitle;
         bool playEpilogue = data.showEpilogue && data.epilogue != null && (!fromTitle || data.epilogueFromTitle);
         if (!skipping && data.showStats && !fromTitle)
         {
@@ -455,8 +455,8 @@ public class CreditsScreen : MonoBehaviour
 
             beatSyncSuspended = true;
             UnhookMusic();
-            MusicManager.Instance?.StopMusic();
-            float fade = MusicManager.Instance != null ? MusicManager.Instance.StopFadeDuration : 0f;
+            Services.Get<IMusicService>().StopMusic();
+            float fade = Services.Get<IMusicService>().StopFadeDuration;
             yield return WaitUntil(Time.unscaledTime + fade);
 
             tapRequested = false;
@@ -479,14 +479,14 @@ public class CreditsScreen : MonoBehaviour
         yield return FadeGroup(rootGroup, 0f, fadeOutDuration);
         UnhookMusic();
 
-        bool inGame = GameManager.Instance != null && GameManager.Instance.CurrentState == GameManager.GameState.Game;
-        bool standalone = SceneManager.sceneCount <= 1 && GameManager.Instance != null;
+        bool inGame = Services.TryGet(out IGameStateService gameState) && gameState.CurrentState == GameManager.GameState.Game;
+        bool standalone = SceneManager.sceneCount <= 1 && Services.TryGet<IGameStateService>(out _);
         bool goingToTitle = returnToTitleOnFinish && (inGame || standalone);
 
-        if (!musicAfterFinish.IsNull) MusicManager.Instance?.SwitchMusic(musicAfterFinish);
+        if (!musicAfterFinish.IsNull) Services.Get<IMusicService>().SwitchMusic(musicAfterFinish);
 
-        fader = FadeCanvasController.Instance;
-        if (fader != null) yield return fader.FadeOut(screenFadeDuration);
+        fader = Services.Get<IFadeService>();
+        if (fader.IsAvailable) yield return fader.FadeOut(screenFadeDuration);
 
         if (!goingToTitle) SetBackgroundsActive(false);
 
@@ -499,12 +499,12 @@ public class CreditsScreen : MonoBehaviour
 
         if (goingToTitle)
         {
-            GameManager.Instance.ReturnToTitle();
+            Services.Get<IGameFlowService>().ReturnToTitle();
             yield break;
         }
 
-        bool managerRevealsScreen = GameManager.Instance != null && GameManager.Instance.CreditsOpen;
-        if (!managerRevealsScreen && fader != null) fader.FadeIn(screenFadeDuration);
+        bool managerRevealsScreen = Services.TryGet(out IGameStateService managerState) && managerState.CreditsOpen;
+        if (!managerRevealsScreen && fader.IsAvailable) fader.FadeIn(screenFadeDuration);
 
         if (unloadSceneOnFinish && gameObject.scene.isLoaded && SceneManager.sceneCount > 1) SceneManager.UnloadSceneAsync(gameObject.scene);
     }
@@ -1160,7 +1160,7 @@ public class CreditsScreen : MonoBehaviour
     {
         if (!freezePlayer || playerFrozen) return;
 
-        Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+        Player player = Services.Get<IPlayerService>().Current;
         if (player == null || player.Controller == null) return;
 
         player.Controller.FreezeMovement(true);
@@ -1172,7 +1172,7 @@ public class CreditsScreen : MonoBehaviour
         if (!playerFrozen) return;
         playerFrozen = false;
 
-        Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+        Player player = Services.Get<IPlayerService>().Current;
         if (player != null && player.Controller != null) player.Controller.FreezeMovement(false);
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(Camera))]
@@ -67,10 +68,22 @@ public class CameraFollow2D : MonoBehaviour
     private Vector3 _lockedPosition;
     private float _lockedSize;
 
+    private readonly Dictionary<Transform, SpriteRenderer> _focusRendererCache = new Dictionary<Transform, SpriteRenderer>();
+
     private void Awake()
     {
         _cam = GetComponent<Camera>();
         _baseOrthographicSize = _cam.orthographicSize;
+    }
+
+    private void OnEnable()
+    {
+        if (Services.TryGet(out ICameraService cameras)) cameras.Register(this);
+    }
+
+    private void OnDisable()
+    {
+        if (Services.TryGet(out ICameraService cameras)) cameras.Unregister(this);
     }
 
     public void SetTarget(Transform newTarget)
@@ -333,8 +346,9 @@ public class CameraFollow2D : MonoBehaviour
         float currentViewportY = ViewportYOf(target.position.y);
 
         bool inDialogue = centerDuringDialogue
-            && DialogueManager.Instance != null
-            && DialogueManager.Instance.IsDialogueActive;
+            && Services.TryGet(out IDialogueService dialogue)
+            && dialogue.IsAvailable
+            && dialogue.IsDialogueActive;
 
         if (inDialogue)
         {
@@ -404,10 +418,11 @@ public class CameraFollow2D : MonoBehaviour
 
     private Transform GetConversationTarget()
     {
-        if (!zoomInOnConversation || DialogueManager.Instance == null || !DialogueManager.Instance.IsDialogueActive)
+        IDialogueService dialogue = null;
+        if (!zoomInOnConversation || !Services.TryGet(out dialogue) || !dialogue.IsAvailable || !dialogue.IsDialogueActive)
             return null;
 
-        NPCDialogue npc = DialogueManager.Instance.CurrentNPC;
+        NPCDialogue npc = dialogue.CurrentNPC;
         return npc != null ? npc.transform : null;
     }
 
@@ -443,8 +458,13 @@ public class CameraFollow2D : MonoBehaviour
 
     private Bounds GetFocusBounds(Transform t)
     {
-        SpriteRenderer sr = t.GetComponentInChildren<SpriteRenderer>();
-        return sr != null ? sr.bounds : new Bounds(t.position, Vector3.zero);
+        if (!_focusRendererCache.TryGetValue(t, out SpriteRenderer cached) || cached == null)
+        {
+            cached = t.GetComponentInChildren<SpriteRenderer>();
+            _focusRendererCache[t] = cached;
+        }
+
+        return cached != null ? cached.bounds : new Bounds(t.position, Vector3.zero);
     }
 
     private float ViewportYOf(float worldY)

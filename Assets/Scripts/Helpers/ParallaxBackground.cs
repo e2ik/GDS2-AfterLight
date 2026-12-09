@@ -64,7 +64,7 @@ public class ParallaxBackground : MonoBehaviour
     private Transform content;
     private Camera cam;
     private Color currentTint = Color.white;
-    private GameManager subscribedManager;
+    private IGameStateService subscribedState;
     private bool hasAppliedSide;
     private AreaSide appliedSide;
     private IList<LayerColor> activeLayerColors;
@@ -204,19 +204,19 @@ public class ParallaxBackground : MonoBehaviour
 
     private void TrySubscribe()
     {
-        GameManager manager = GameManager.Instance;
-        if (manager == null || manager == subscribedManager) return;
+        if (!Services.TryGet(out IGameStateService gameState)) return;
+        if (gameState == subscribedState) return;
 
         Unsubscribe();
-        subscribedManager = manager;
-        subscribedManager.OnAreaSideChanged += HandleAreaSideChanged;
-        HandleAreaSideChanged(subscribedManager.CurrentAreaSide);
+        subscribedState = gameState;
+        subscribedState.OnAreaSideChanged += HandleAreaSideChanged;
+        HandleAreaSideChanged(subscribedState.CurrentAreaSide);
     }
 
     private void Unsubscribe()
     {
-        if (subscribedManager != null) subscribedManager.OnAreaSideChanged -= HandleAreaSideChanged;
-        subscribedManager = null;
+        if (subscribedState != null) subscribedState.OnAreaSideChanged -= HandleAreaSideChanged;
+        subscribedState = null;
     }
 
     private void HandleAreaSideChanged(AreaSide side)
@@ -228,9 +228,9 @@ public class ParallaxBackground : MonoBehaviour
 
     private void SyncAreaTint()
     {
-        if (GameManager.Instance == null) return;
+        if (!Services.TryGet(out IGameStateService gameState)) return;
 
-        AreaSide side = GameManager.Instance.CurrentAreaSide;
+        AreaSide side = gameState.CurrentAreaSide;
         if (!hasAppliedSide || side != appliedSide) HandleAreaSideChanged(side);
     }
 
@@ -238,7 +238,7 @@ public class ParallaxBackground : MonoBehaviour
     {
         TrySubscribe();
 
-        bool visible = forceVisible || !onlyVisibleInGame || (GameManager.Instance != null && GameManager.Instance.CurrentState == GameManager.GameState.Game);
+        bool visible = forceVisible || !onlyVisibleInGame || (Services.TryGet(out IGameStateService gameState) && gameState.CurrentState == GameManager.GameState.Game);
         if (content.gameObject.activeSelf != visible)
         {
             content.gameObject.SetActive(visible);
@@ -272,8 +272,8 @@ public class ParallaxBackground : MonoBehaviour
 
     private Vector2 GetPlayerPosition(Vector2 cameraPosition)
     {
-        if (GameManager.Instance != null && GameManager.Instance.Player != null)
-            return GameManager.Instance.Player.transform.position;
+        if (Services.Get<IPlayerService>().Current != null)
+            return Services.Get<IPlayerService>().Current.transform.position;
 
         return cameraPosition;
     }

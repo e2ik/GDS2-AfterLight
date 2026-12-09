@@ -175,7 +175,7 @@ public class DamageNumber : MonoBehaviour
                 scale = lowRollScale;
                 break;
             default:
-                Destroy(gameObject);
+                Finish();
                 return;
         }
 
@@ -253,6 +253,14 @@ public class DamageNumber : MonoBehaviour
         }
     }
 
+    public event System.Action<DamageNumber> OnFinished;
+
+    private void Finish()
+    {
+        if (OnFinished != null) OnFinished(this);
+        else Destroy(gameObject);
+    }
+
     private void Update()
     {
         age += Time.deltaTime;
@@ -262,7 +270,7 @@ public class DamageNumber : MonoBehaviour
         Apply(t);
 
         if (age >= lifetime)
-            Destroy(gameObject);
+            Finish();
     }
 
     private void Apply(float t)

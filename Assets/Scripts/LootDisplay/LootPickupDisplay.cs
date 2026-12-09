@@ -71,6 +71,7 @@ public class LootPickupDisplay : MonoBehaviour
     private readonly List<LootPickupEntry> activeEntries = new List<LootPickupEntry>();
     private readonly Stack<LootPickupEntry> pool = new Stack<LootPickupEntry>();
     private readonly Dictionary<LootPickupEntry, PickupData> entryData = new Dictionary<LootPickupEntry, PickupData>();
+    private readonly Dictionary<LootPickupEntry, Canvas> entryCanvasCache = new Dictionary<LootPickupEntry, Canvas>();
     private VerticalLayoutGroup layoutGroup;
 
     private LootPickupEntry inspectedEntry;
@@ -141,7 +142,7 @@ public class LootPickupDisplay : MonoBehaviour
             return false;
         }
 
-        return GameUI.UIManager.Instance != null && GameUI.UIManager.Instance.HasOpenWindows;
+        return Services.TryGet(out IUIService ui) && ui.HasOpenWindows;
     }
 
     public void ClearAll()
@@ -197,7 +198,7 @@ public class LootPickupDisplay : MonoBehaviour
         if (inspectedEntry != null)
         {
             inspectTimer -= Time.unscaledDeltaTime;
-            bool uiOpened = GameUI.UIManager.Instance != null && GameUI.UIManager.Instance.HasOpenWindows;
+            bool uiOpened = Services.TryGet(out IUIService ui) && ui.HasOpenWindows;
             if (inspectTimer <= 0f || InputModeTracker.IsUsingMouse || uiOpened)
             {
                 EndInspect();
@@ -213,7 +214,10 @@ public class LootPickupDisplay : MonoBehaviour
         if (target != lootStyleEntry || (target != null) != lootStyleActive)
         {
             if (debugLogLootStyle)
-                Debug.Log($"[LootPickupDisplay] Loot style target -> {(target != null ? target.name : "none")} (inspected: {inspectedEntry != null}, tooltip active: {ItemTooltip.Instance != null && ItemTooltip.Instance.gameObject.activeInHierarchy})", this);
+            {
+                bool tooltipActive = Services.TryGet(out IItemTooltipService tooltip) && tooltip.IsActiveInHierarchy;
+                Debug.Log($"[LootPickupDisplay] Loot style target -> {(target != null ? target.name : "none")} (inspected: {inspectedEntry != null}, tooltip active: {tooltipActive})", this);
+            }
 
             lootStyleEntry = target;
 
@@ -232,7 +236,7 @@ public class LootPickupDisplay : MonoBehaviour
 
     private LootPickupEntry GetHoveredEntry()
     {
-        if (Mouse.current == null || ItemTooltip.Instance == null || !ItemTooltip.Instance.gameObject.activeInHierarchy) return null;
+        if (Mouse.current == null || !Services.TryGet(out IItemTooltipService tooltip) || !tooltip.IsActiveInHierarchy) return null;
 
         Vector2 mousePosition = Mouse.current.position.ReadValue();
 
@@ -241,7 +245,12 @@ public class LootPickupDisplay : MonoBehaviour
             if (entry == null || !entry.gameObject.activeInHierarchy) continue;
 
             RectTransform rect = (RectTransform)entry.transform;
-            Canvas canvas = rect.GetComponentInParent<Canvas>();
+            entryCanvasCache.TryGetValue(entry, out Canvas canvas);
+            if (canvas == null)
+            {
+                canvas = rect.GetComponentInParent<Canvas>();
+                entryCanvasCache[entry] = canvas;
+            }
             Camera canvasCamera = canvas != null && canvas.rootCanvas.renderMode != RenderMode.ScreenSpaceOverlay
                 ? canvas.rootCanvas.worldCamera
                 : null;
@@ -311,7 +320,7 @@ public class LootPickupDisplay : MonoBehaviour
     private void HandleInspect(InputAction.CallbackContext context)
     {
         if (activeEntries.Count == 0) return;
-        if (GameUI.UIManager.Instance != null && GameUI.UIManager.Instance.IsInputLocked) return;
+        if (Services.TryGet(out IUIService ui) && ui.IsInputLocked) return;
 
         int current = inspectedEntry != null ? activeEntries.IndexOf(inspectedEntry) : -1;
 
@@ -326,7 +335,8 @@ public class LootPickupDisplay : MonoBehaviour
 
     private void ShowInspect(LootPickupEntry entry)
     {
-        if (ItemTooltip.Instance == null) return;
+        IItemTooltipService tooltip;
+        if (!Services.TryGet(out tooltip)) return;
         if (!entryData.TryGetValue(entry, out PickupData data)) return;
 
         if (inspectedEntry != null && inspectedEntry != entry)
@@ -339,7 +349,7 @@ public class LootPickupDisplay : MonoBehaviour
         entry.SetInspected(true);
 
         InputModeTracker.ForceNonMouse();
-        ItemTooltip.Instance.ShowTooltipAnchored(data.Name, entry.GetTooltipBody(), (RectTransform)entry.transform, inspectAnchor, tooltipDock, entry.BuildActions());
+        tooltip.ShowTooltipAnchored(data.Name, entry.GetTooltipBody(), (RectTransform)entry.transform, inspectAnchor, tooltipDock, entry.BuildActions());
         ApplyTooltipScale();
     }
 
@@ -363,8 +373,8 @@ public class LootPickupDisplay : MonoBehaviour
         if (controlledContainer == null)
         {
             controlledContainer = lootControlledContainer;
-            if (controlledContainer == null && ItemTooltip.Instance != null)
-                controlledContainer = ItemTooltip.Instance.GetComponent<HorizontalOrVerticalLayoutGroup>();
+            if (controlledContainer == null && Services.TryGet(out IItemTooltipService tooltip))
+                controlledContainer = tooltip.RootRect?.GetComponent<HorizontalOrVerticalLayoutGroup>();
             if (controlledContainer == null) return;
 
             originalControlWidth = controlledContainer.childControlWidth;
@@ -406,8 +416,8 @@ public class LootPickupDisplay : MonoBehaviour
 
         RectTransform layoutRect = (RectTransform)paddedLayout.transform;
         LayoutRebuilder.MarkLayoutForRebuild(layoutRect);
-        if (ItemTooltip.Instance != null)
-            LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)ItemTooltip.Instance.transform);
+        if (Services.TryGet(out IItemTooltipService tooltip) && tooltip.RootRect != null)
+            LayoutRebuilder.ForceRebuildLayoutImmediate(tooltip.RootRect);
     }
 
     public void SetHoveredEntry(LootPickupEntry entry)
@@ -425,9 +435,12 @@ public class LootPickupDisplay : MonoBehaviour
         lootStyleActive = true;
         SetLootBackground(true);
 
-        if (!overrideTooltipWidth || ItemTooltip.Instance == null) return;
+        if (!overrideTooltipWidth) return;
 
-        RectTransform tooltip = ItemTooltip.Instance.transform as RectTransform;
+        IItemTooltipService tooltipService;
+        if (!Services.TryGet(out tooltipService)) return;
+
+        RectTransform tooltip = tooltipService.RootRect;
         if (tooltip == null) return;
 
         if (resizedTooltip != tooltip)
@@ -476,9 +489,9 @@ public class LootPickupDisplay : MonoBehaviour
     {
         if (inspectedEntry == null) return;
 
-        if (ItemTooltip.Instance != null)
+        if (Services.TryGet(out IItemTooltipService tooltip))
         {
-            ItemTooltip.Instance.HideTooltip((RectTransform)inspectedEntry.transform);
+            tooltip.HideTooltip((RectTransform)inspectedEntry.transform);
         }
 
         RestoreTooltipScale();
@@ -492,10 +505,13 @@ public class LootPickupDisplay : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!debugDrawTooltip || ItemTooltip.Instance == null) return;
-        if (!ItemTooltip.Instance.gameObject.activeInHierarchy) return;
+        if (!debugDrawTooltip) return;
 
-        RectTransform rect = ItemTooltip.Instance.transform as RectTransform;
+        IItemTooltipService tooltip;
+        if (!Services.TryGet(out tooltip)) return;
+        if (!tooltip.IsActiveInHierarchy) return;
+
+        RectTransform rect = tooltip.RootRect;
         if (rect == null) return;
 
         Canvas canvas = rect.GetComponentInParent<Canvas>();

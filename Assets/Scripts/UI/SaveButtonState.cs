@@ -72,16 +72,16 @@ public class SaveButtonState : MonoBehaviour
 
     private void OnContinuePressed()
     {
-        GameManager.Instance.LoadGame();
+        Services.Get<IGameFlowService>().LoadGame();
     }
 
     private void OnNewGamePressed()
     {
-        GameManager.Instance.NewGame();
+        Services.Get<IGameFlowService>().NewGame();
     }
 
     private void OnCreditsPressed()
     {
-        GameManager.Instance.LoadCredits();
+        Services.Get<IGameFlowService>().LoadCredits();
     }
 }

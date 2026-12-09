@@ -400,13 +400,13 @@ public class MapUIManager : GameUI.UIWindow
     public void OpenMap(FastTravelNodeSO originNode)
     {
         currentNode = originNode;
-        GameUI.UIManager.Instance.Open(this);
+        Services.Get<IUIService>().Open(this);
     }
 
     public void CloseMap()
     {
         if (IsCloseLocked) return;
-        GameUI.UIManager.Instance.Close(this);
+        Services.Get<IUIService>().Close(this);
     }
 
     protected override void OnWindowOpened()
@@ -417,29 +417,29 @@ public class MapUIManager : GameUI.UIWindow
         cursorStateInitialized = false;
         SetDestinationLabel(defaultLabel, defaultLocation);
         if (syncFlicker != null) syncFlicker.Play();
-        if (MusicManager.Instance != null) MusicManager.Instance.FadeWhilePaused = true;
+        Services.Get<IMusicService>().FadeWhilePaused = true;
 
-        if (GameManager.Instance?.Player?.Controller != null)
+        if (Services.Get<IPlayerService>().Current?.Controller != null)
         {
-            GameManager.Instance.Player.Controller.SetPhysicsSuspended(true);
-            GameManager.Instance.Player.Controller.InputEnabled = false;
+            Services.Get<IPlayerService>().Current.Controller.SetPhysicsSuspended(true);
+            Services.Get<IPlayerService>().Current.Controller.InputEnabled = false;
         }
     }
 
     protected override void OnWindowClosed()
     {
         if (syncFlicker != null) syncFlicker.SetOff();
-        if (MusicManager.Instance != null) MusicManager.Instance.FadeWhilePaused = false;
+        Services.Get<IMusicService>().FadeWhilePaused = false;
         if (closeButton != null) closeButton.interactable = true;
         if (selectionReticle != null) selectionReticle.gameObject.SetActive(false);
         SetCrosshairVisible(false);
         reticleTarget = null;
 
-        if (GameManager.Instance?.Player?.Controller != null)
+        if (Services.Get<IPlayerService>().Current?.Controller != null)
         {
-            GameManager.Instance.Player.Controller.InputEnabled = true;
-            GameManager.Instance.Player.Controller.FreezeMovement(false);
-            GameManager.Instance.Player.Controller.SetPhysicsSuspended(false);
+            Services.Get<IPlayerService>().Current.Controller.InputEnabled = true;
+            Services.Get<IPlayerService>().Current.Controller.FreezeMovement(false);
+            Services.Get<IPlayerService>().Current.Controller.SetPhysicsSuspended(false);
         }
     }
 
@@ -485,7 +485,7 @@ public class MapUIManager : GameUI.UIWindow
     {
         if (IsCloseLocked) return;
         CloseMap();
-        FastTravelManager.Instance.TravelTo(targetNode);
+        Services.Get<IFastTravelService>().TravelTo(targetNode);
     }
 
 #if UNITY_EDITOR

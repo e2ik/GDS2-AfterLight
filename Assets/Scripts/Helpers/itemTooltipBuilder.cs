@@ -26,17 +26,18 @@ public static class ItemTooltipTextBuilder
 
     private static string Label(string label, List<ERarity> lineRarities, int lineIndex)
     {
-        if (lineRarities == null || lineIndex < 0 || lineIndex >= lineRarities.Count || GameManager.Instance == null)
+        IGameConfigService cfg = null;
+        if (lineRarities == null || lineIndex < 0 || lineIndex >= lineRarities.Count || !Services.TryGet(out cfg))
             return Label(label);
 
-        Color color = GameManager.Instance.GetRarityColor(lineRarities[lineIndex]);
+        Color color = cfg.GetRarityColor(lineRarities[lineIndex]);
         return $"<color=#{ColorUtility.ToHtmlStringRGB(color)}>{label}:</color>";
     }
 
     public static string ColorizeByRarity(string text, ERarity rarity)
     {
-        Color color = GameManager.Instance != null
-            ? GameManager.Instance.GetRarityColor(rarity)
+        Color color = Services.TryGet(out IGameConfigService cfg)
+            ? cfg.GetRarityColor(rarity)
             : Color.white;
 
         return $"<color=#{ColorUtility.ToHtmlStringRGB(color)}>{text}</color>";

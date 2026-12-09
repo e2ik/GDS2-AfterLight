@@ -56,18 +56,18 @@ namespace GameUI
         private void OnEnable()
         {
             if (!activeButtons.Contains(this)) activeButtons.Add(this);
-            InputManager.OnDeviceChanged += HandleDeviceChanged;
+            if (Services.TryGet(out EventBus bus)) bus.Subscribe<DeviceChanged>(HandleDeviceChanged);
             RefreshDisplay();
         }
 
         private void OnDisable()
         {
             activeButtons.Remove(this);
-            InputManager.OnDeviceChanged -= HandleDeviceChanged;
+            if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<DeviceChanged>(HandleDeviceChanged);
             rebindingOperation?.Cancel();
         }
 
-        private void HandleDeviceChanged(InputDeviceType _) => RefreshDisplay();
+        private void HandleDeviceChanged(DeviceChanged evt) => RefreshDisplay();
 
         public void Initialize(InputActionReference action, int newBindingIndex, string label, CanvasGroup sharedWaitingPrompt, RebindDevice rebindDevice)
         {
@@ -127,7 +127,7 @@ namespace GameUI
             ShowWaitingLabel();
             InputAction action = actionReference.action;
             action.Disable();
-            UIManager.Instance.SuppressCancel = true;
+            Services.Get<IUIService>().SuppressCancel = true;
 
             RebindingOperation operation = action.PerformInteractiveRebinding(bindingIndex)
                 .WithCancelingThrough("<Keyboard>/escape");
@@ -217,7 +217,7 @@ namespace GameUI
             RefreshDisplay();
             InputRebindSaver.Save(actionReference.action.actionMap.asset);
             EventSystem.current?.SetSelectedGameObject(rebindButton.gameObject);
-            UIManager.Instance.SuppressCancel = false;
+            Services.Get<IUIService>().SuppressCancel = false;
         }
 
         private void ShowWaitingLabel()

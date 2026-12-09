@@ -306,12 +306,15 @@ public class InventorySlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
 
     private Color GetSlotColor(ERarity? rarity)
     {
+        IGameConfigService cfg = null;
+        Services.TryGet(out cfg);
+
         return currentItem switch
         {
-            KeyInstance when GameManager.Instance != null => GameManager.Instance.KeyItemColor,
-            LoreItemInstance when GameManager.Instance != null => GameManager.Instance.LoreItemColor,
-            LoreSetDisplayInfo when GameManager.Instance != null => GameManager.Instance.LoreItemColor,
-            _ when rarity.HasValue && GameManager.Instance != null => GameManager.Instance.GetRarityColor(rarity.Value),
+            KeyInstance when cfg != null => cfg.KeyItemColor,
+            LoreItemInstance when cfg != null => cfg.LoreItemColor,
+            LoreSetDisplayInfo when cfg != null => cfg.LoreItemColor,
+            _ when rarity.HasValue && cfg != null => cfg.GetRarityColor(rarity.Value),
             _ => noRarityBorderColor
         };
     }
@@ -452,17 +455,18 @@ public class InventorySlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
         tooltipWanted = wanted;
 
         if (wanted) TriggerTooltip();
-        else if (ItemTooltip.Instance != null) ItemTooltip.Instance.HideTooltip(rectTransform);
+        else if (Services.TryGet(out IItemTooltipService tooltip)) tooltip.HideTooltip(rectTransform);
     }
 
     private void TriggerTooltip()
     {
-        if (ItemTooltip.Instance == null) return;
+        IItemTooltipService tooltip;
+        if (!Services.TryGet(out tooltip)) return;
 
         SlotContext? ctx = BuildContext();
         if (ctx == null)
         {
-            ItemTooltip.Instance.HideTooltip(rectTransform);
+            tooltip.HideTooltip(rectTransform);
             return;
         }
 
@@ -472,7 +476,7 @@ public class InventorySlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
         TooltipActions actions = ItemActionFactory.ForInventory(currentItem);
         string body = ItemActionFactory.BuildTooltipBody(currentItem);
 
-        ItemTooltip.Instance.ShowTooltipAnchored(ctx.Value.Name, body, rectTransform, settings, dock, actions);
+        tooltip.ShowTooltipAnchored(ctx.Value.Name, body, rectTransform, settings, dock, actions);
     }
 
     public void RefreshTooltip()

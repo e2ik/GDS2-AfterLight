@@ -197,24 +197,72 @@ namespace Enemies
             extraSlotApproved = false;
         }
 
+        public void ResetForReuse()
+        {
+            StopAllCoroutines();
+            hitTriggerResetRoutine = null;
+
+            if (Context != null)
+            {
+                if (Context.Health != null)
+                {
+                    Context.Health.RefreshHealthScaling();
+                    Context.Health.DeferDeath = false;
+                }
+
+                Context.ApproachRetreat.Reset();
+                MoveWindup.Reset(Context);
+                DisarmMoveHitbox();
+            }
+
+            if (animator != null)
+            {
+                if (!string.IsNullOrEmpty(hitTrigger)) animator.ResetTrigger(hitTrigger);
+                animator.ResetTrigger("Hurt");
+            }
+
+            hasAggroed = false;
+            aggroAttackBlockUntil = 0f;
+            unreachableTimer = 0f;
+            reaggroCooldownTimer = 0f;
+            staggerImmunityTimer = 0f;
+            staggerStunTimer = 0f;
+            attacksSinceLastTeleport = 0;
+            damageSinceTeleport = 0;
+            teleportCooldownTimer = 0f;
+            outOfRangeTimer = 0f;
+            attackCooldownTimer = 0f;
+            attackStartedTime = 0f;
+            facingLockedUntil = 0f;
+            wasTargetingPlayer = false;
+
+            if (rb2D != null)
+            {
+                rb2D.linearVelocity = Vector2.zero;
+                rb2D.simulated = true;
+            }
+        }
+
         private bool UsesAttackCap => !ignoreAttackCap && !IsBoss
-                                      && GameManager.Instance != null && GameManager.Instance.MaxConcurrentAttackers > 0;
+                                      && Services.TryGet(out IGameConfigService cfg) && cfg.MaxConcurrentAttackers > 0;
 
         private bool CanTakeAttackSlot()
         {
             if (holdsAttackSlot || !UsesAttackCap) return true;
 
-            GameManager manager = GameManager.Instance;
-            attackSlotCooldownEnds.RemoveAll(end => Time.time >= end);
-            if (activeAttackSlots + attackSlotCooldownEnds.Count < manager.MaxConcurrentAttackers) return true;
+            IGameConfigService cfg;
+            if (!Services.TryGet(out cfg)) return true;
 
-            bool extraRoom = activeAttackSlots < manager.MaxConcurrentAttackers + manager.MaxExtraAttackers;
+            attackSlotCooldownEnds.RemoveAll(end => Time.time >= end);
+            if (activeAttackSlots + attackSlotCooldownEnds.Count < cfg.MaxConcurrentAttackers) return true;
+
+            bool extraRoom = activeAttackSlots < cfg.MaxConcurrentAttackers + cfg.MaxExtraAttackers;
             if (!extraRoom) return false;
             if (extraSlotApproved) return true;
-            if (manager.ExtraAttackerChance <= 0f || Time.time < nextExtraSlotRollTime) return false;
+            if (cfg.ExtraAttackerChance <= 0f || Time.time < nextExtraSlotRollTime) return false;
 
-            nextExtraSlotRollTime = Time.time + manager.ExtraAttackerRollInterval;
-            extraSlotApproved = UnityEngine.Random.value < manager.ExtraAttackerChance;
+            nextExtraSlotRollTime = Time.time + cfg.ExtraAttackerRollInterval;
+            extraSlotApproved = UnityEngine.Random.value < cfg.ExtraAttackerChance;
             return extraSlotApproved;
         }
 
@@ -235,7 +283,7 @@ namespace Enemies
             holdsAttackSlot = false;
             activeAttackSlots = Mathf.Max(0, activeAttackSlots - 1);
 
-            float cooldown = GameManager.Instance != null ? GameManager.Instance.AttackSlotCooldown : 0f;
+            float cooldown = Services.TryGet(out IGameConfigService cfg) ? cfg.AttackSlotCooldown : 0f;
             if (useCooldown && cooldown > 0f) attackSlotCooldownEnds.Add(Time.time + cooldown);
         }
 
@@ -416,12 +464,52 @@ namespace Enemies
             Context.ForceTeleportNearTarget = canTeleport && forceTeleport && !damageTeleport;
             TeleportReady = IsBoss && teleportReady;
 
-            behaviorAgent.BlackboardReference.SetVariableValue("TargetVisible", Context.TargetVisible);
-            behaviorAgent.BlackboardReference.SetVariableValue("TargetPosition", Context.TargetPosition);
-            behaviorAgent.BlackboardReference.SetVariableValue("AttackReady", attackReady);
-            behaviorAgent.BlackboardReference.SetVariableValue("TeleportReady", teleportReady);
-            behaviorAgent.BlackboardReference.SetVariableValue("Self", gameObject);
+            if (!blackboardInitialized)
+            {
+                blackboardInitialized = true;
+                lastTargetVisible = !Context.TargetVisible;
+                lastAttackReady = !attackReady;
+                lastTeleportReady = !teleportReady;
+                lastTargetPosition = new Vector2(float.NaN, float.NaN);
+            }
+
+            if (lastTargetVisible != Context.TargetVisible)
+            {
+                lastTargetVisible = Context.TargetVisible;
+                behaviorAgent.BlackboardReference.SetVariableValue("TargetVisible", Context.TargetVisible);
+            }
+
+            if (lastTargetPosition != Context.TargetPosition)
+            {
+                lastTargetPosition = Context.TargetPosition;
+                behaviorAgent.BlackboardReference.SetVariableValue("TargetPosition", Context.TargetPosition);
+            }
+
+            if (lastAttackReady != attackReady)
+            {
+                lastAttackReady = attackReady;
+                behaviorAgent.BlackboardReference.SetVariableValue("AttackReady", attackReady);
+            }
+
+            if (lastTeleportReady != teleportReady)
+            {
+                lastTeleportReady = teleportReady;
+                behaviorAgent.BlackboardReference.SetVariableValue("TeleportReady", teleportReady);
+            }
+
+            if (lastSelf != gameObject)
+            {
+                lastSelf = gameObject;
+                behaviorAgent.BlackboardReference.SetVariableValue("Self", gameObject);
+            }
         }
+
+        private bool blackboardInitialized;
+        private bool lastTargetVisible;
+        private Vector2 lastTargetPosition;
+        private bool lastAttackReady;
+        private bool lastTeleportReady;
+        private GameObject lastSelf;
 
         private void FixedUpdate()
         {
@@ -446,6 +534,12 @@ namespace Enemies
         private void ApplyTerrainSettings()
         {
             if (Context == null) return;
+
+            if (Context.GroundMask == ledgeGroundMask
+                && Context.EdgeCheckDistance == ledgeCheckDistance
+                && Context.GroundCheckDepth == ledgeCheckDepth
+                && Context.WallCheckDistance == wallCheckDistance
+                && Context.WallCheckHeight == wallCheckHeight) return;
 
             Context.GroundMask = ledgeGroundMask;
             Context.EdgeCheckDistance = ledgeCheckDistance;
@@ -610,7 +704,11 @@ namespace Enemies
             if (waitingInQueue) return false;
             if (!CanTakeAttackSlot()) return false;
  
-            float totalWeight = attacks.Where(a => a.IsValid && !a.ManualOnly).Sum(a => a.Weight);
+            float totalWeight = 0f;
+            foreach (AttackInstance a in attacks)
+            {
+                if (a.IsValid && !a.ManualOnly) totalWeight += a.Weight;
+            }
             if (totalWeight <= 0f) return false;
 
             float roll = UnityEngine.Random.value * totalWeight;
@@ -638,8 +736,16 @@ namespace Enemies
             if (IsAttacking || attackSO == null)
                 return false;
 
-            instance = attacks.FirstOrDefault(a => a.Attack == attackSO);
-            return instance != null;
+            foreach (AttackInstance attack in attacks)
+            {
+                if (attack.Attack == attackSO)
+                {
+                    instance = attack;
+                    return true;
+                }
+            }
+
+            return false;
         }
         
         private void UpdateUnreachableGiveUp()
@@ -864,15 +970,6 @@ namespace Enemies
             if (wasAttacking) facingLockedUntil = Time.time + facingLockAfterAttack;
         }
 
-        public bool CanTeleport => canTeleport;
-        public bool TeleportToTargetWhenOutOfRange => teleportToTargetWhenOutOfRange;
-
-        public void SetTeleportToTargetWhenOutOfRange(bool enabled)
-        {
-            teleportToTargetWhenOutOfRange = enabled;
-            if (!enabled) outOfRangeTimer = 0f;
-        }
-
         public void MarkTeleportUsed()
         {
             attacksSinceLastTeleport = 0;
@@ -894,8 +991,6 @@ namespace Enemies
             if (canTeleport && IsBoss) damageSinceTeleport += info.Amount;
 
             bool isDot = info.DamageType == EDamageType.Dot;
-            string crit = info.IsCrit ? " CRIT" : "";
-            string roll = info.HasRoll ? $" roll:{info.RollQuality:F2}" : "";
             // Debug.Log($"Enemy blud was damaged for {info.Amount} ({info.DamageType}{crit}{roll}). Current Health: {Context.Health.CurrentHealth}");
 
             AudioManager.PlaySFXAttached(GetHitEvent(info), gameObject);

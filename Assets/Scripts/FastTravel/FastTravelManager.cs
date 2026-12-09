@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-public class FastTravelManager : MonoBehaviour
+public class FastTravelManager : MonoBehaviour, IFastTravelService
 {
     public static FastTravelManager Instance { get; private set; }
 
@@ -24,6 +24,15 @@ public class FastTravelManager : MonoBehaviour
         }
         Instance = this;
         DontDestroyOnLoad(gameObject);
+        Services.Register<IFastTravelService>(this);
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            Services.Unregister<IFastTravelService>();
+        }
     }
 
     public void SetLastInteractedNode(FastTravelNodeSO node)
@@ -32,9 +41,9 @@ public class FastTravelManager : MonoBehaviour
 
         lastVisitedNode = node;
 
-        if (SaveManager.Instance != null)
+        if (Services.Get<ISaveService>().IsAvailable)
         {
-            var saveData = SaveManager.Instance.GetSaveData();
+            var saveData = Services.Get<ISaveService>().GetSaveData();
             if (saveData?.progress != null)
             {
                 saveData.progress.lastInteractedFastTravelID = node.nodeID;
@@ -66,23 +75,24 @@ public class FastTravelManager : MonoBehaviour
             return;
         }
 
-        if (GameManager.Instance == null)
+        IGameFlowService flow;
+        if (!Services.TryGet(out flow))
         {
-            Debug.LogError("[FastTravelManager] GameManager.Instance missing — cannot respawn.");
+            Debug.LogError("[FastTravelManager] IGameFlowService missing — cannot respawn.");
             OnFastTravelComplete?.Invoke();
             return;
         }
 
-        GameManager.Instance.ForceReloadAndRespawn(lastVisitedNode, lastVisitedNode.destinationAreaSide, () => OnFastTravelComplete?.Invoke());
+        flow.ForceReloadAndRespawn(lastVisitedNode, lastVisitedNode.destinationAreaSide, () => OnFastTravelComplete?.Invoke());
     }
 
     private IEnumerator FastTravelRoutine(FastTravelNodeSO destination)
     {
-        if (FadeCanvasController.Instance != null)
-            yield return FadeCanvasController.Instance.FadeOut(fadeDuration);
+        if (Services.Get<IFadeService>().IsAvailable)
+            yield return Services.Get<IFadeService>().FadeOut(fadeDuration);
 
         string targetScene = destination.targetSceneName;
-        MusicManager.Instance?.SetAreaMusicForScene(targetScene);
+        Services.Get<IMusicService>().SetAreaMusicForScene(targetScene);
         MusicIntensityDriver.UnlockIntensity();
 
         Scene masterScene = SceneManager.GetSceneByName("WorldMaster");
@@ -91,7 +101,9 @@ public class FastTravelManager : MonoBehaviour
             SceneManager.SetActiveScene(masterScene);
         }
 
-        bool activatedResident = WorldStreamer.Instance != null && WorldStreamer.Instance.ActivateResident(targetScene);
+        bool activatedResident = false;
+        if (Services.TryGet(out IWorldStreamService streamer))
+            activatedResident = streamer.ActivateResident(targetScene);
 
         if (!activatedResident && !SceneManager.GetSceneByName(targetScene).isLoaded)
         {
@@ -115,9 +127,9 @@ public class FastTravelManager : MonoBehaviour
 
         foreach (Scene scene in scenesToUnload)
         {
-            if (WorldStreamer.Instance != null && WorldStreamer.Instance.UsesResidentScenes)
+            if (Services.TryGet(out IWorldStreamService residentStream) && residentStream.UsesResidentScenes)
             {
-                WorldStreamer.Instance.MakeResident(scene);
+                residentStream.MakeResident(scene);
                 continue;
             }
 
@@ -134,8 +146,11 @@ public class FastTravelManager : MonoBehaviour
         GameObject player = GameObject.FindWithTag("Player");
         if (player != null)
         {
-            GameManager.Instance?.SetAreaSide(destination.destinationAreaSide);
-            GameManager.Instance?.ApplyAreaSide(destination.destinationAreaSide);
+            if (Services.TryGet(out IGameStateService areaState))
+            {
+                areaState.SetAreaSide(destination.destinationAreaSide);
+                areaState.ApplyAreaSide(destination.destinationAreaSide);
+            }
 
             Transform anchorTransform = FindAnchorTransform(destination.spawnAnchorID);
 
@@ -145,12 +160,12 @@ public class FastTravelManager : MonoBehaviour
 
                 PlayerController controller = player.GetComponent<PlayerController>();
                 if (controller != null) controller.SnapToGround();
-                GameManager.Instance?.ResetBackgroundParallax();
+                if (Services.TryGet(out IGameFlowService flow)) flow.ResetBackgroundParallax();
 
-                CameraFollow2D cam = FindFirstObjectByType<CameraFollow2D>();
+                CameraFollow2D cam = Services.Get<ICameraService>().Current;
                 cam?.SnapToTarget();
 
-                SaveManager.Instance?.SaveProgressAtLocation(targetScene, destination.spawnAnchorID, destination.destinationAreaSide);
+                Services.Get<ISaveService>().SaveProgressAtLocation(targetScene, destination.spawnAnchorID, destination.destinationAreaSide);
             }
             else
             {
@@ -164,8 +179,8 @@ public class FastTravelManager : MonoBehaviour
 
         PrefabSpawner.ResetAllDefeated();
 
-        if (FadeCanvasController.Instance != null)
-            yield return FadeCanvasController.Instance.FadeIn(fadeDuration);
+        if (Services.Get<IFadeService>().IsAvailable)
+            yield return Services.Get<IFadeService>().FadeIn(fadeDuration);
 
         IsTravelling = false;
         OnFastTravelComplete?.Invoke();

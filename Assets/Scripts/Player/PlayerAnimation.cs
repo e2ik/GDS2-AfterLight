@@ -10,6 +10,8 @@ public class PlayerAnimation : MonoBehaviour
     private SpriteRenderer sr;
     private Color ogColor;
 
+    public event System.Action SkillAnimationEnded;
+
     private static readonly int SpeedHash = Animator.StringToHash("Speed");
     private static readonly int YVelocityHash = Animator.StringToHash("yVelocity");
     private static readonly int IsGroundedHash = Animator.StringToHash("isGrounded");
@@ -73,7 +75,7 @@ public class PlayerAnimation : MonoBehaviour
 
         if (Time.time >= bounceAnimUntil) return;
 
-        string reason = GetPlungeHoldCancelReason();
+        string reason = player.StateMachine.GetPlungeHoldCancelReason(Time.time < hurtHoldUntil);
         if (reason != null && !plungeHit)
         {
             if (debugPlungeHold) Debug.Log($"[PlungeHold] cancelled: {reason}", this);
@@ -92,20 +94,6 @@ public class PlayerAnimation : MonoBehaviour
         {
             isBouncing = true;
         }
-    }
-
-    private string GetPlungeHoldCancelReason()
-    {
-        if (player.Controller.IsGrounded && rb.linearVelocityY <= 0.01f) return "grounded";
-        if (player.Controller.IsDashing) return "dashing";
-        if (player.Controller.IsWallSliding) return "wall sliding";
-        if (player.Controller.IsClimbing) return "climbing";
-        if (Time.time < hurtHoldUntil) return "hurt";
-        if (player.CombatController.IsPlunging) return "plunging again";
-        if (player.CombatController.IsAttacking) return "attacking";
-        if (player.CombatController.IsSkilling) return "skilling";
-        if (player.CombatController.IsParrying) return "parrying";
-        return null;
     }
 
     private void ForceAttackStateOnStart(int attackIndex, bool grounded)
@@ -510,8 +498,9 @@ public class PlayerAnimation : MonoBehaviour
         bool isBouncing = player.Controller.IsBouncing;
         ApplyPlungeHitHold(ref isPlunging, ref isBouncing);
 
-        bool isAttacking = (isParrying || isSkilling || isPlunging) ? false : player.CombatController.IsAttacking;
-        int attackIndex = (isParrying || isSkilling || isPlunging) ? 0 : player.CombatController.CurrentComboIndex;
+        bool attackSuppressed = player.StateMachine.IsAttackSuppressed(isPlunging);
+        bool isAttacking = attackSuppressed ? false : player.CombatController.IsAttacking;
+        int attackIndex = attackSuppressed ? 0 : player.CombatController.CurrentComboIndex;
 
         animator.SetBool(IsAttackingHash, isAttacking);
         animator.SetInteger(AttackIndexHash, attackIndex);
@@ -569,14 +558,9 @@ public class PlayerAnimation : MonoBehaviour
         PSpawner.Spawn("SwordAOE", transform.position, null, transform);
     }
 
-    public void OnDeathAnimationFinished()
-    {
-        if (player != null && player.Stats != null) player.Stats.ShowDeathScreen();
-    }
-
     public void EndSkillAnimation()
     {
-        player.CombatController.EndSkill();
+        SkillAnimationEnded?.Invoke();
     }
 
     #region Hit & Knockback Animation
@@ -691,7 +675,7 @@ public class PlayerAnimation : MonoBehaviour
             normal = isWallJump ? new Vector2(-wallDir, 0f) : Vector2.up;
         }
 
-        float angle = Mathf.Atan2(normal.y, -normal.x) * Mathf.Rad2Deg - 90f;
+        float angle = NormalToAngle(normal);
         Quaternion rotation = Quaternion.Euler(0f, 0f, angle);
 
         PSpawner.Spawn("JumpDust", spawnPosition, rotation);
@@ -700,7 +684,7 @@ public class PlayerAnimation : MonoBehaviour
 
     public void TriggerJumpEffectAt(Vector2 position, Vector2 normal)
     {
-        float angle = Mathf.Atan2(normal.y, -normal.x) * Mathf.Rad2Deg - 90f;
+        float angle = NormalToAngle(normal);
         PSpawner.Spawn("JumpDust", position, Quaternion.Euler(0f, 0f, angle));
         // AudioManager.PlaySFX(player.Controller.landSound);
     }
@@ -728,14 +712,7 @@ public class PlayerAnimation : MonoBehaviour
 
         ParticleSystem dashEffect = PSpawner.Spawn("DustDashEffect", spawnPosition);
 
-        if (dashEffect != null)
-        {
-            Vector3 scale = dashEffect.transform.localScale;
-
-            scale.x = dashDirection > 0f ? -Mathf.Abs(scale.x) : Mathf.Abs(scale.x);
-
-            dashEffect.transform.localScale = scale;
-        }
+        ApplyFlipX(dashEffect, dashDirection > 0f);
     }
 
     public void TriggerTurnDustEffect(int newFacingDirection)
@@ -755,12 +732,7 @@ public class PlayerAnimation : MonoBehaviour
 
         ParticleSystem turnDust = PSpawner.Spawn("TurnDust", spawnPosition);
 
-        if (turnDust != null)
-        {
-            Vector3 scale = turnDust.transform.localScale;
-            scale.x = newFacingDirection > 0 ? Mathf.Abs(scale.x) : -Mathf.Abs(scale.x);
-            turnDust.transform.localScale = scale;
-        }
+        ApplyFlipX(turnDust, newFacingDirection <= 0);
     }
 
     public void TriggerLandingEffect()
@@ -773,7 +745,7 @@ public class PlayerAnimation : MonoBehaviour
         Vector2 spawnPosition = new Vector2(playerCollider.bounds.center.x,groundPoint.y);
         Vector2 normal = player.Controller.CurrentSurfaceNormal;
 
-        float angle = Mathf.Atan2(normal.y, -normal.x) * Mathf.Rad2Deg - 90f;
+        float angle = NormalToAngle(normal);
         Quaternion rotation = Quaternion.Euler(0f, 0f, angle);
 
         PSpawner.Spawn("JumpDust", spawnPosition, rotation);
@@ -789,11 +761,24 @@ public class PlayerAnimation : MonoBehaviour
         float x = playerCollider != null ? playerCollider.bounds.center.x : transform.position.x;
         Vector2 normal = player.Controller.CurrentSurfaceNormal;
 
-        float angle = Mathf.Atan2(normal.y, -normal.x) * Mathf.Rad2Deg - 90f;
+        float angle = NormalToAngle(normal);
         PSpawner.Spawn(plungeLandEffect, new Vector2(x, groundPoint.y), Quaternion.Euler(0f, 0f, angle));
     }
 
     #region Helper Methods
+
+    private static float NormalToAngle(Vector2 normal)
+    {
+        return Mathf.Atan2(normal.y, -normal.x) * Mathf.Rad2Deg - 90f;
+    }
+
+    private static void ApplyFlipX(ParticleSystem fx, bool flip)
+    {
+        if (fx == null) return;
+        Vector3 scale = fx.transform.localScale;
+        scale.x = flip ? -Mathf.Abs(scale.x) : Mathf.Abs(scale.x);
+        fx.transform.localScale = scale;
+    }
 
     private void SyncParryAcrossGroundChange(bool isParrying, bool groundedNow)
     {

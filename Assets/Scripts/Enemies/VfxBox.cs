@@ -50,6 +50,7 @@ namespace Enemies
         private ParticleSystemRenderer chargeRenderer;
         private MaterialPropertyBlock chargeBlock;
         private float stopEmitAt = -1f;
+        private IGameConfigService configCache;
 
         private void Awake()
         {
@@ -216,8 +217,8 @@ namespace Enemies
 
         public Color GetColorForForce(AttackForce force)
         {
-            if (!overrideColors && GameManager.Instance != null)
-                return GameManager.Instance.GetAttackForceColor(force);
+            if (!overrideColors && TryGetConfigService(out IGameConfigService cfg))
+                return cfg.GetAttackForceColor(force);
 
             switch (force)
             {
@@ -227,6 +228,21 @@ namespace Enemies
                 case AttackForce.Heavy:  return heavyColor;
                 default:                 return zeroColor;
             }
+        }
+
+        private bool TryGetConfigService(out IGameConfigService cfg)
+        {
+            if (configCache == null)
+            {
+                if (!Services.TryGet(out configCache))
+                {
+                    cfg = null;
+                    return false;
+                }
+            }
+
+            cfg = configCache;
+            return true;
         }
     }
 }

@@ -133,8 +133,8 @@ namespace GameUI
 
         private bool TryGetPlayerSprite(out SpriteRenderer sprite)
         {
-            if (playerSprite == null && GameManager.Instance != null && GameManager.Instance.Player != null)
-                playerSprite = GameManager.Instance.Player.GetComponentInChildren<SpriteRenderer>();
+            if (playerSprite == null && Services.Get<IPlayerService>().Current != null)
+                playerSprite = Services.Get<IPlayerService>().Current.GetComponentInChildren<SpriteRenderer>();
 
             sprite = playerSprite;
             return sprite != null;

@@ -24,10 +24,10 @@ public class NPCDialogue : MonoBehaviour, IInteractable
     {
         get
         {
-            if (DialogueManager.Instance == null)
+            if (!Services.Get<IDialogueService>().IsAvailable)
                 return false;
 
-            if (DialogueManager.Instance.IsDialogueActive)
+            if (Services.Get<IDialogueService>().IsDialogueActive)
                 return false;
 
             if (conversations == null || conversations.Length == 0)
@@ -64,7 +64,7 @@ public class NPCDialogue : MonoBehaviour, IInteractable
             return;
         }
 
-        DialogueManager.Instance.StartDialogue(dialogue,player,this, true);
+        Services.Get<IDialogueService>().StartDialogue(dialogue,player,this, true);
     }
 
     public void OnDialogueFinished()

@@ -39,7 +39,7 @@ public abstract class PlayerProjectileBase : MonoBehaviour
 
     protected void NotifySkillHit()
     {
-        Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+        Player player = Services.Get<IPlayerService>().Current;
         PlayerCombatController combat = player != null ? player.GetComponent<PlayerCombatController>() : null;
         if (combat != null) combat.CheckEnergyChargePassive(isAttack: false, Context);
     }

@@ -17,17 +17,20 @@ public class PerfectDodgeSlowMotion : MonoBehaviour
 
     private void Awake() => baseFixedDeltaTime = Time.fixedDeltaTime;
 
-    private void OnEnable() => PlayerHurtBox.AnyAttackDodged += HandleDodge;
+    private void OnEnable()
+    {
+        if (Services.TryGet(out EventBus bus)) bus.Subscribe<AttackDodged>(HandleDodge);
+    }
 
     private void OnDisable()
     {
-        PlayerHurtBox.AnyAttackDodged -= HandleDodge;
+        if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<AttackDodged>(HandleDodge);
         StopSlow();
     }
 
-    private void HandleDodge(HitBox hitbox, bool isPerfect)
+    private void HandleDodge(AttackDodged evt)
     {
-        if (!slowOnPerfectDodge || !isPerfect) return;
+        if (!slowOnPerfectDodge || !evt.IsPerfect) return;
         if (Time.unscaledTime - lastTriggerTime < cooldown) return;
 
         lastTriggerTime = Time.unscaledTime;

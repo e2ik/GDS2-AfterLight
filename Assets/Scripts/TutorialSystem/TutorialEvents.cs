@@ -43,12 +43,20 @@ namespace Tutorial
         public const string EnemyAggroed = "EnemyAggroed";
         public const string EnemyHeavyAttack = "EnemyHeavyAttack";
 
-        public static event Action<string> OnRaised;
-
         public static void Raise(string key)
         {
             if (string.IsNullOrEmpty(key)) return;
-            OnRaised?.Invoke(key);
+            Services.Get<EventBus>().Publish(new TutorialRaised(key));
+        }
+    }
+
+    public readonly struct TutorialRaised
+    {
+        public readonly string Key;
+
+        public TutorialRaised(string key)
+        {
+            Key = key;
         }
     }
 }

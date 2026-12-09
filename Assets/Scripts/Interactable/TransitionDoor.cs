@@ -25,7 +25,7 @@ public class TransitionDoor : MonoBehaviour, IInteractable
         get
         {
             if (!requireGrounded) return true;
-            Player player = GameManager.Instance != null ? GameManager.Instance.Player : null;
+            Player player = Services.Get<IPlayerService>().Current;
             return player == null || player.Controller == null || player.Controller.IsGrounded;
         }
     }
@@ -139,10 +139,10 @@ public class TransitionDoor : MonoBehaviour, IInteractable
 
             sceneAreaState.SetSide(newSide);
 
-            if (GameManager.Instance != null)
+            if (Services.TryGet(out IGameStateService gameState))
             {
-                GameManager.Instance.SetAreaSide(newSide);
-                GameManager.Instance.ApplyAreaSide(newSide);
+                gameState.SetAreaSide(newSide);
+                gameState.ApplyAreaSide(newSide);
             }
         }
 
@@ -188,23 +188,23 @@ public class TransitionDoor : MonoBehaviour, IInteractable
 
     private IEnumerator FadeOut()
     {
-        if (FadeCanvasController.Instance == null)
+        if (!Services.Get<IFadeService>().IsAvailable)
         {
             Debug.LogError($"[TransitionDoor] No FadeCanvasController found — is the master scene loaded?", this);
             yield break;
         }
 
-        yield return FadeCanvasController.Instance.FadeOut(fadeDuration);
+        yield return Services.Get<IFadeService>().FadeOut(fadeDuration);
     }
 
     private IEnumerator FadeIn()
     {
-        if (FadeCanvasController.Instance == null)
+        if (!Services.Get<IFadeService>().IsAvailable)
         {
             Debug.LogError($"[TransitionDoor] No FadeCanvasController found — is the master scene loaded?", this);
             yield break;
         }
 
-        yield return FadeCanvasController.Instance.FadeIn(fadeDuration);
+        yield return Services.Get<IFadeService>().FadeIn(fadeDuration);
     }
 }

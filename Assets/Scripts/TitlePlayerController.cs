@@ -96,6 +96,13 @@ public class TitlePlayerController : MonoBehaviour
     private static readonly int CutoutTexId = Shader.PropertyToID("_CutoutTex");
     private MaterialPropertyBlock cutoutBlock;
 
+    private Sprite cachedCutoutSprite;
+    private bool cachedCutoutValid;
+    private Vector2 cachedVertexMin;
+    private Vector2 cachedVertexMax;
+    private Vector2 cachedUvMin;
+    private Vector2 cachedUvMax;
+
     public bool IntroPlaying => introPlaying;
 
     private void Awake()
@@ -138,10 +145,10 @@ public class TitlePlayerController : MonoBehaviour
         introPlaying = true;
         ApplyIntro(0f);
 
-        if (fadeFromBlack && FadeCanvasController.Instance != null)
+        if (fadeFromBlack && Services.Get<IFadeService>().IsAvailable)
         {
             SetScreenBlack();
-            FadeCanvasController.Instance.FadeIn(screenFadeDuration);
+            Services.Get<IFadeService>().FadeIn(screenFadeDuration);
             if (waitForScreenFade && screenFadeDuration > 0f) yield return new WaitForSecondsRealtime(screenFadeDuration);
         }
 
@@ -161,8 +168,8 @@ public class TitlePlayerController : MonoBehaviour
 
     private static void SetScreenBlack()
     {
-        FadeCanvasController fade = FadeCanvasController.Instance;
-        if (fade != null && fade.Group != null) fade.Group.alpha = 1f;
+        IFadeService fade = Services.Get<IFadeService>();
+        if (fade.IsAvailable && fade.Group != null) fade.Group.alpha = 1f;
     }
 
     private void FinishIntro()
@@ -266,21 +273,31 @@ public class TitlePlayerController : MonoBehaviour
         Sprite sprite = cutoutTarget.sprite;
         if (sprite.texture == null) return false;
 
-        Vector2[] vertices = sprite.vertices;
-        Vector2[] uvs = sprite.uv;
-        if (vertices == null || uvs == null || vertices.Length == 0 || vertices.Length != uvs.Length) return false;
-
-        Vector2 vMin = vertices[0], vMax = vertices[0], uMin = uvs[0], uMax = uvs[0];
-        for (int i = 1; i < vertices.Length; i++)
+        if (sprite != cachedCutoutSprite || !cachedCutoutValid)
         {
-            vMin = Vector2.Min(vMin, vertices[i]);
-            vMax = Vector2.Max(vMax, vertices[i]);
-            uMin = Vector2.Min(uMin, uvs[i]);
-            uMax = Vector2.Max(uMax, uvs[i]);
+            Vector2[] vertices = sprite.vertices;
+            Vector2[] uvs = sprite.uv;
+            cachedCutoutValid = vertices != null && uvs != null && vertices.Length > 0 && vertices.Length == uvs.Length;
+            if (!cachedCutoutValid) return false;
+
+            Vector2 vMin = vertices[0], vMax = vertices[0], uMin = uvs[0], uMax = uvs[0];
+            for (int i = 1; i < vertices.Length; i++)
+            {
+                vMin = Vector2.Min(vMin, vertices[i]);
+                vMax = Vector2.Max(vMax, vertices[i]);
+                uMin = Vector2.Min(uMin, uvs[i]);
+                uMax = Vector2.Max(uMax, uvs[i]);
+            }
+
+            cachedVertexMin = vMin;
+            cachedVertexMax = vMax;
+            cachedUvMin = uMin;
+            cachedUvMax = uMax;
+            cachedCutoutSprite = sprite;
         }
 
-        Vector2 localMin = vMin;
-        Vector2 localSize = vMax - vMin;
+        Vector2 localMin = cachedVertexMin;
+        Vector2 localSize = cachedVertexMax - cachedVertexMin;
 
         if (cutoutTarget.drawMode != SpriteDrawMode.Simple)
         {
@@ -293,7 +310,7 @@ public class TitlePlayerController : MonoBehaviour
         Vector3 b = target.TransformPoint(localMin + localSize);
         rect = new Vector4(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Abs(b.x - a.x), Mathf.Abs(b.y - a.y));
 
-        uvRect = new Vector4(uMin.x, uMin.y, uMax.x - uMin.x, uMax.y - uMin.y);
+        uvRect = new Vector4(cachedUvMin.x, cachedUvMin.y, cachedUvMax.x - cachedUvMin.x, cachedUvMax.y - cachedUvMin.y);
 
         bool flipX = cutoutTarget.flipX ^ (b.x < a.x);
         bool flipY = cutoutTarget.flipY ^ (b.y < a.y);
@@ -594,21 +611,9 @@ public class TitlePlayerController : MonoBehaviour
 
     public void EndAttack() { }
     public void OpenComboWindow() { }
-    public void CloseComboWindow() { }
-    public void OnAttack() { }
-    public void OnParry() { }
-    public void EndSkill() { }
     public void EndSkillAnimation() { }
     public void TriggerSpinSkillEffect() { }
-    public void TriggerDashEffect() { }
-    public void TriggerLandingEffect() { }
-    public void TriggerPlungeLandEffect() { }
-    public void StopWallSlideEffect() { }
-    public void PlayHealingEffect() { }
-    public void FlashOnHeal() { }
-    public void FlashGreenOnParrySuccess() { }
     public void FinishHealing() { }
-    public void OnDeathAnimationFinished() { }
     public void PlaySFXEvent(string id) { }
     public void PlaySFXEventAttached(string id) { }
 }

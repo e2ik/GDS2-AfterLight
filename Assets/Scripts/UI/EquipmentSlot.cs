@@ -136,7 +136,7 @@ public class EquipmentSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
 
     private void OnDisable()
     {
-        if (tooltipWanted && ItemTooltip.Instance != null) ItemTooltip.Instance.HideTooltip(rectTransform);
+        if (tooltipWanted && Services.TryGet(out IItemTooltipService tooltip)) tooltip.HideTooltip(rectTransform);
 
         isSelected = false;
         isPointerOver = false;
@@ -161,7 +161,7 @@ public class EquipmentSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
         if (currentItem == null)
         {
             tooltipWanted = false;
-            if (ItemTooltip.Instance != null) ItemTooltip.Instance.HideTooltip(rectTransform);
+            if (Services.TryGet(out IItemTooltipService tooltip)) tooltip.HideTooltip(rectTransform);
         }
         else
         {
@@ -254,17 +254,18 @@ public class EquipmentSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
         tooltipWanted = wanted;
 
         if (wanted) TriggerTooltip();
-        else if (ItemTooltip.Instance != null) ItemTooltip.Instance.HideTooltip(rectTransform);
+        else if (Services.TryGet(out IItemTooltipService tooltip)) tooltip.HideTooltip(rectTransform);
     }
 
     private void TriggerTooltip()
     {
-        if (ItemTooltip.Instance == null) return;
+        IItemTooltipService tooltip;
+        if (!Services.TryGet(out tooltip)) return;
 
         InventoryItemBase def = ItemActionFactory.GetDefinition(currentItem);
         if (def == null)
         {
-            ItemTooltip.Instance.HideTooltip(rectTransform);
+            tooltip.HideTooltip(rectTransform);
             return;
         }
 
@@ -274,7 +275,7 @@ public class EquipmentSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
         TooltipActions actions = ItemActionFactory.ForEquipped(currentItem);
         string body = ItemActionFactory.BuildTooltipBody(currentItem);
 
-        ItemTooltip.Instance.ShowTooltipAnchored(def.UIName, body, rectTransform, settings, dock, actions);
+        tooltip.ShowTooltipAnchored(def.UIName, body, rectTransform, settings, dock, actions);
     }
 
     public void DisplayItem(Sprite sprite, string itemName, ERarity? rarity = null)
@@ -318,8 +319,8 @@ public class EquipmentSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
         if (!hasItem || !colorBorderByRarity)
             restBorderColor = emptyBorderColor;
         else
-            restBorderColor = rarity.HasValue && GameManager.Instance != null
-                ? GameManager.Instance.GetRarityColor(rarity.Value)
+            restBorderColor = rarity.HasValue && Services.TryGet(out IGameConfigService cfg)
+                ? cfg.GetRarityColor(rarity.Value)
                 : noRarityBorderColor;
 
         ApplyBorderColor();

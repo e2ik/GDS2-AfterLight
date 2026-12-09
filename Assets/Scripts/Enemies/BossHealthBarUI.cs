@@ -96,18 +96,19 @@ namespace Enemies
             }
 
             float curve = punchElapsed >= 0f && punchDuration > 0f ? Mathf.Sin(punchElapsed / punchDuration * Mathf.PI) : 0f;
-            transform.localScale = rootBaseScale * (1f + (punchScale - 1f) * curve);
+            Vector3 scale = rootBaseScale * (1f + (punchScale - 1f) * curve);
+            if (transform.localScale != scale) transform.localScale = scale;
 
             if (refilling || fillImage == null) return;
 
             if (flashRemaining > 0f)
             {
                 flashRemaining -= dt;
-                fillImage.color = damageFlashColor;
+                if (fillImage.color != damageFlashColor) fillImage.color = damageFlashColor;
             }
             else
             {
-                fillImage.color = normalColor;
+                if (fillImage.color != normalColor) fillImage.color = normalColor;
             }
         }
 
@@ -187,6 +188,7 @@ namespace Enemies
         {
             if (bar == null) return;
             Vector3 scale = bar.localScale;
+            if (scale.x == fraction) return;
             scale.x = fraction;
             bar.localScale = scale;
         }

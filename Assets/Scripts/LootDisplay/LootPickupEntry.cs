@@ -76,10 +76,13 @@ public class LootPickupEntry : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
         if (nameText != null)
         {
+            IGameConfigService cfg = null;
+            Services.TryGet(out cfg);
+
             Color? overrideColor = item switch
             {
-                KeyInstance when GameManager.Instance != null => GameManager.Instance.KeyItemColor,
-                LoreItemInstance when GameManager.Instance != null => GameManager.Instance.LoreItemColor,
+                KeyInstance when cfg != null => cfg.KeyItemColor,
+                LoreItemInstance when cfg != null => cfg.LoreItemColor,
                 _ => (Color?)null
             };
 
@@ -131,11 +134,14 @@ public class LootPickupEntry : MonoBehaviour, IPointerEnterHandler, IPointerExit
             return;
         }
 
+        IGameConfigService cfg = null;
+        Services.TryGet(out cfg);
+
         borderImage.color = item switch
         {
-            KeyInstance when GameManager.Instance != null => GameManager.Instance.KeyItemColor,
-            LoreItemInstance when GameManager.Instance != null => GameManager.Instance.LoreItemColor,
-            _ when rarity.HasValue && GameManager.Instance != null => GameManager.Instance.GetRarityColor(rarity.Value),
+            KeyInstance when cfg != null => cfg.KeyItemColor,
+            LoreItemInstance when cfg != null => cfg.LoreItemColor,
+            _ when rarity.HasValue && cfg != null => cfg.GetRarityColor(rarity.Value),
             _ => noRarityBorderColor
         };
     }
@@ -145,9 +151,9 @@ public class LootPickupEntry : MonoBehaviour, IPointerEnterHandler, IPointerExit
         isHovered = true;
         canvasGroup.alpha = 1f;
 
-        if (ItemTooltip.Instance != null)
+        if (Services.TryGet(out IItemTooltipService tooltip))
         {
-            ItemTooltip.Instance.ShowTooltipAnchored(
+            tooltip.ShowTooltipAnchored(
                 itemName,
                 GetTooltipBody(),
                 rectTransform,
@@ -163,9 +169,9 @@ public class LootPickupEntry : MonoBehaviour, IPointerEnterHandler, IPointerExit
     {
         isHovered = false;
 
-        if (ItemTooltip.Instance != null)
+        if (Services.TryGet(out IItemTooltipService tooltip))
         {
-            ItemTooltip.Instance.HideTooltip();
+            tooltip.HideTooltip();
         }
 
         if (owner != null) owner.ClearHoveredEntry(this);
@@ -173,9 +179,9 @@ public class LootPickupEntry : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
     private void OnDisable()
     {
-        if (isHovered && ItemTooltip.Instance != null)
+        if (isHovered && Services.TryGet(out IItemTooltipService tooltip))
         {
-            ItemTooltip.Instance.HideTooltip();
+            tooltip.HideTooltip();
             if (owner != null) owner.ClearHoveredEntry(this);
         }
         isHovered = false;
