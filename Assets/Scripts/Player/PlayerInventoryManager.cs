@@ -9,6 +9,9 @@ public class PlayerInventoryManager : MonoBehaviour
 
     private int nextPickupOrder = 0;
 
+    private void OnEnable() => Services.Register<IInventoryService>(new InventoryService(this));
+    private void OnDisable() => Services.Register<IInventoryService>(NullInventoryService.Instance);
+
     private void Start()
     {
         Player player = GetComponent<Player>();

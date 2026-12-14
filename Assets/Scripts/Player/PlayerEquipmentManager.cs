@@ -51,6 +51,9 @@ public class PlayerEquipmentManager : MonoBehaviour
         InitializeGearSlots();
     }
 
+    private void OnEnable() => Services.Register<IEquipmentService>(new EquipmentService(this));
+    private void OnDisable() => Services.Register<IEquipmentService>(NullEquipmentService.Instance);
+
     private void InitializeGearSlots()
     {
         foreach (EGearSlot gearType in Enum.GetValues(typeof(EGearSlot)))

@@ -77,10 +77,9 @@ public class SaveManager : MonoBehaviour, ISaveService
     {
         if (_currentSaveData == null || IsSandBox) return;
 
-        Player player = Services.Get<IPlayerService>().Current;
-        if (player != null && player.Equipment != null)
+        if (Services.TryGet(out IEquipmentService equip) && equip.Equipment != null)
         {
-            WriteEquipmentToSaveData(player.Equipment);
+            WriteEquipmentToSaveData(equip.Equipment);
         }
 
         if (TutorialDirector.Instance != null)
@@ -160,18 +159,12 @@ public class SaveManager : MonoBehaviour, ISaveService
             _currentSaveData.progress.unlockedFastTravelIDs = worldMapState.ToSaveIDs();
         }
 
-        Player player = Services.Get<IPlayerService>().Current;
-        if (player != null)
+        if (Services.TryGet(out IInventoryService inv) && inv.Inventory != null)
+            _currentSaveData.inventoryData = inv.Inventory.ToSaveData();
+
+        if (Services.TryGet(out IEquipmentService equip) && equip.Equipment != null)
         {
-            if (player.Inventory != null)
-                _currentSaveData.inventoryData = player.Inventory.ToSaveData();
-
-            if (player.Equipment != null)
-            {
-                // Debug.Log($"[SaveDebug] Player={player.GetInstanceID()} EquippedWeapon={(player.Equipment.EquippedWeapon != null ? player.Equipment.EquippedWeapon.InstTemplateID : "NULL")}");
-
-                WriteEquipmentToSaveData(player.Equipment);
-            }
+            WriteEquipmentToSaveData(equip.Equipment);
         }
 
         CommitToDisk();

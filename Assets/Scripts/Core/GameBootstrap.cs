@@ -21,6 +21,9 @@ public static class GameBootstrap
         Services.Register<IFadeService>(NullFadeService.Instance);
         Services.Register<IDialogueService>(NullDialogueService.Instance);
         Services.Register<ISaveService>(NullSaveService.Instance);
+        Services.Register<IInventoryService>(NullInventoryService.Instance);
+        Services.Register<IEquipmentService>(NullEquipmentService.Instance);
+        Services.Register<ICharacterStats>(NullCharacterStats.Instance);
         Services.Register(new BossMusicDirector(events));
     }
 }

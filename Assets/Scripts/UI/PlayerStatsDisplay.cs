@@ -40,6 +40,13 @@ public class PlayerStatsDisplay : MonoBehaviour
 
     private void OnEnable()
     {
+        if (playerStats == null && Services.TryGet(out ICharacterStats cs) && cs.Stats != null)
+        {
+            playerStats = cs.Stats;
+            if (Services.TryGet(out IEquipmentService eq) && eq.Equipment != null)
+                equipmentManager = eq.Equipment;
+        }
+
         if (playerStats == null)
         {
             Player player = Services.Get<IPlayerService>().Current;
@@ -98,10 +105,19 @@ public class PlayerStatsDisplay : MonoBehaviour
     {
         if (playerStats == null)
         {
-            Player player = Services.Get<IPlayerService>().Current;
-            if (player == null) return;
-            RegisterPlayer(player);
-            return;
+            if (Services.TryGet(out ICharacterStats cs) && cs.Stats != null)
+            {
+                playerStats = cs.Stats;
+                if (Services.TryGet(out IEquipmentService eq) && eq.Equipment != null)
+                    equipmentManager = eq.Equipment;
+            }
+            else
+            {
+                Player player = Services.Get<IPlayerService>().Current;
+                if (player == null) return;
+                RegisterPlayer(player);
+                return;
+            }
         }
 
         float totalAttack = playerStats.TotalAttack;

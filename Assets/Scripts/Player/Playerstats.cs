@@ -82,6 +82,8 @@ public class PlayerStats : MonoBehaviour
 
         if (Services.TryGet(out IFastTravelService fastTravel))
             fastTravel.OnFastTravelComplete += HandleRespawnComplete;
+
+        Services.Register<ICharacterStats>(new CharacterStatsService(this));
     }
 
     private void OnDisable()
@@ -91,6 +93,8 @@ public class PlayerStats : MonoBehaviour
 
         if (Services.TryGet(out IFastTravelService fastTravel))
             fastTravel.OnFastTravelComplete -= HandleRespawnComplete;
+
+        Services.Register<ICharacterStats>(NullCharacterStats.Instance);
     }
 
     public float GetPotentialAttack()

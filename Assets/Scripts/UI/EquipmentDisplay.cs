@@ -13,6 +13,9 @@ public class EquipmentDisplay : MonoBehaviour
 
     private void OnEnable()
     {
+        if (equipmentManager == null && Services.TryGet(out IEquipmentService svc) && svc.Equipment != null)
+            equipmentManager = svc.Equipment;
+
         if (equipmentManager == null)
         {
             equipmentManager = Object.FindFirstObjectByType<PlayerEquipmentManager>();
@@ -61,7 +64,10 @@ public class EquipmentDisplay : MonoBehaviour
     {
         if (equipmentManager == null)
         {
-            equipmentManager = Object.FindFirstObjectByType<PlayerEquipmentManager>();
+            if (Services.TryGet(out IEquipmentService svc) && svc.Equipment != null)
+                equipmentManager = svc.Equipment;
+            else
+                equipmentManager = Object.FindFirstObjectByType<PlayerEquipmentManager>();
             if (equipmentManager == null) return;
         }
 
@@ -150,11 +156,11 @@ public class EquipmentDisplay : MonoBehaviour
 
     private static PrimaryGemInstance FindPrimaryInstance(PrimaryGemBehaviourDefinition def)
     {
-        Player player = Services.Get<IPlayerService>().Current;
-        PlayerInventoryManager inventory = player != null ? player.Inventory : null;
-        if (inventory == null || inventory.currentInventory == null || inventory.currentInventory.PrimaryGems == null) return null;
+        if (!Services.TryGet(out IInventoryService inv) || inv.Inventory == null) return null;
+        PlayerInventorySO inventory = inv.Inventory.currentInventory;
+        if (inventory == null || inventory.PrimaryGems == null) return null;
 
-        foreach (PrimaryGemInstance gem in inventory.currentInventory.PrimaryGems)
+        foreach (PrimaryGemInstance gem in inventory.PrimaryGems)
         {
             if (gem != null && GameDatabase.GetPrimaryTemplateFromID(gem.InstTemplateID) == def)
                 return gem;
