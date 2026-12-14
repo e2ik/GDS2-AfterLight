@@ -7,7 +7,7 @@ using UnityEngine.UI;
 using UnityEditor;
 #endif
 
-public class MapUIManager : GameUI.UIWindow
+public class MapUIManager : GameUI.UIWindow, IMapService
 {
     public static MapUIManager Instance { get; private set; }
     public bool IsMapOpen => IsOpen;
@@ -580,6 +580,6 @@ public class MapUIManager : GameUI.UIWindow
     private void OnDestroy()
     {
         if (Instance == this) Instance = null;
-        Services.Unregister<IMapService>(this);
+        Services.Unregister<IMapService>();
     }
 }
