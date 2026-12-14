@@ -167,6 +167,8 @@ public class MusicIntensityDriver : MonoBehaviour
     private float lastLogged = -1f;
     private IntensityProfile profile;
     private Camera gameCamera;
+    private IMusicService music;
+    private IGameStateService gameStateService;
     private readonly List<Enemy> onScreenEnemies = new List<Enemy>();
     private int lastEngagedCount;
     private float combatBase;
@@ -253,11 +255,11 @@ public class MusicIntensityDriver : MonoBehaviour
 
     private void Update()
     {
-        IMusicService music;
-        if (!Services.TryGet(out music)) return;
+        if (music == null && !Services.TryGet(out music)) return;
         if (!music.IsAvailable || !TryCacheRange()) return;
 
-        if (Services.TryGet(out IGameStateService gameState) && gameState.CurrentState == GameManager.GameState.Title)
+        if (gameStateService == null) Services.TryGet(out gameStateService);
+        if (gameStateService != null && gameStateService.CurrentState == GameManager.GameState.Title)
             intensityUnlocked = false;
 
         RefreshPlaying();
