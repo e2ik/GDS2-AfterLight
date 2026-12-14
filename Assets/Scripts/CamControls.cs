@@ -60,13 +60,6 @@ public class CamControls : MonoBehaviour
 
             float x = (Mathf.PerlinNoise(sampleX, 0f) - 0.5f) * 2f * currentMagnitude;
             float y = (Mathf.PerlinNoise(0f, sampleY) - 0.5f) * 2f * currentMagnitude;
-            
-            /*
-            Vector3 basePosition = targetCameraTransform.parent != null 
-                ? targetCameraTransform.parent.position 
-                : targetCameraTransform.position;
-
-            targetCameraTransform.position = new Vector3(basePosition.x + x, basePosition.y + y, targetCameraTransform.position.z); */
 
             pendingOffset = new Vector3(x, y, 0f);
 

@@ -58,19 +58,32 @@ public class PlayerStateMachine : MonoBehaviour
     private PlayerState ComputeState()
     {
         PlayerController controller = Controller;
-        PlayerCombatController combat = Combat;
-        PlayerStats stats = Stats;
+        PlayerContext ctx = controller != null ? controller.Context : null;
+        PlayerCombatController combat = ctx != null ? ctx.Combat : Combat;
+        PlayerStats stats = ctx != null ? ctx.Health : Stats;
 
-        if (stats != null && stats.IsDead) return PlayerState.Dead;
-
-        if (controller != null)
+        if (ctx != null)
         {
-            if (controller.IsStaggered) return PlayerState.Staggered;
-            if (controller.IsBouncing) return PlayerState.Bouncing;
-            if (controller.IsHealing) return PlayerState.Healing;
-            if (controller.IsClimbing) return PlayerState.Climbing;
-            if (controller.IsWallSliding) return PlayerState.WallSliding;
-            if (controller.IsDashing) return PlayerState.Dashing;
+            if (ctx.IsDead) return PlayerState.Dead;
+            if (ctx.IsStaggered) return PlayerState.Staggered;
+            if (ctx.IsBouncing) return PlayerState.Bouncing;
+            if (ctx.IsHealing) return PlayerState.Healing;
+            if (ctx.IsClimbing) return PlayerState.Climbing;
+            if (ctx.IsWallSliding) return PlayerState.WallSliding;
+            if (ctx.IsDashing) return PlayerState.Dashing;
+        }
+        else
+        {
+            if (stats != null && stats.IsDead) return PlayerState.Dead;
+            if (controller != null)
+            {
+                if (controller.IsStaggered) return PlayerState.Staggered;
+                if (controller.IsBouncing) return PlayerState.Bouncing;
+                if (controller.IsHealing) return PlayerState.Healing;
+                if (controller.IsClimbing) return PlayerState.Climbing;
+                if (controller.IsWallSliding) return PlayerState.WallSliding;
+                if (controller.IsDashing) return PlayerState.Dashing;
+            }
         }
 
         if (combat != null)
@@ -82,7 +95,8 @@ public class PlayerStateMachine : MonoBehaviour
             if (combat.IsAttacking) return PlayerState.Attacking;
         }
 
-        if (controller != null && controller.IsGrounded) return PlayerState.Grounded;
+        if (ctx != null ? ctx.IsGrounded : (controller != null && controller.IsGrounded))
+            return PlayerState.Grounded;
         return PlayerState.Airborne;
     }
 

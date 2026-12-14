@@ -1,11 +1,6 @@
 using UnityEngine;
 
-/// <summary>
-/// Blob shadow for a 2D character. Raycasts down from the left and right sides of the shadow,
-/// snaps to the ground, shrinks/fades with height, and fits itself to the ground's edges so it
-/// never hangs in mid-air when the player is standing on a ledge.
-/// Attach to a child SpriteRenderer (e.g. a circle sprite, pivot in the centre) of the player.
-/// </summary>
+/// <summary>Blob shadow: raycasts down from both sides, snaps to the ground, shrinks/fades with height.</summary>
 [RequireComponent(typeof(SpriteRenderer))]
 public class BlobShadow : MonoBehaviour
 {
@@ -72,9 +67,7 @@ public class BlobShadow : MonoBehaviour
             return;
         }
 
-        // With Rigidbody interpolation the player's transform (what you see) runs slightly ahead of
-        // its physics position (what collider.bounds reports). Correct for that, otherwise the
-        // shadow jitters back and forth relative to the sprite while moving.
+        // Rigidbody interpolation makes the visual transform run ahead of physics; correct for it.
         Vector2 visualOffset = body != null
             ? (Vector2)body.transform.position - body.position
             : Vector2.zero;
@@ -88,8 +81,7 @@ public class BlobShadow : MonoBehaviour
         bool leftHit = Probe(leftX, originY, out RaycastHit2D left);
         bool rightHit = Probe(rightX, originY, out RaycastHit2D right);
 
-        // Rays landed at very different heights (ledge with a floor far below):
-        // stick to the higher surface and treat the other side as "no ground".
+        // Rays at very different heights: stick to the higher surface, treat the other as no ground.
         if (leftHit && rightHit && Mathf.Abs(left.point.y - right.point.y) > surfaceTolerance)
         {
             if (left.point.y > right.point.y) rightHit = false;

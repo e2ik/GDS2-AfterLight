@@ -2,10 +2,7 @@ using System.Collections;
 using Enemies;
 using UnityEngine;
 
-// Handles everything the player body does when hit or when touching enemies:
-// knockback, hit stagger, bounce states, enemy body collisions, and the
-// drop-through/overlap resolution for standing on tall enemies.
-// Extracted from PlayerController; the tuning values live here on the player object.
+// Knockback, stagger, bounce states and enemy-body collisions for the player. Extracted from PlayerController.
 [RequireComponent(typeof(Rigidbody2D))]
 public class PlayerHitResponse : MonoBehaviour
 {

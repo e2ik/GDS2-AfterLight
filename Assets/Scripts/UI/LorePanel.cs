@@ -25,12 +25,6 @@ public class LorePanel : MonoBehaviour
 
     // private UIWindowAnimator animator;
 
-    // private void Awake()
-    // {
-    //     animator = GetComponent<UIWindowAnimator>();
-    //     if (animator != null) animator.InstantHide();
-    // }
-
     private void OnEnable()
     {
         if (scrollAction != null && !scrollAction.action.enabled) scrollAction.action.Enable();
@@ -92,8 +86,6 @@ public class LorePanel : MonoBehaviour
             lockedText.text = $"{loreSet.OwnedCount}/{loreSet.TotalPieces} pages found.\nFind the rest to read this.";
         }
 
-        // if (animator != null) animator.Show();
-        // else gameObject.SetActive(true);
         gameObject.SetActive(true);
 
         if (scrollRect == null) scrollRect = GetComponentInChildren<ScrollRect>(true);
@@ -107,8 +99,6 @@ public class LorePanel : MonoBehaviour
 
     public void Hide()
     {
-        // if (animator != null) animator.Hide();
-        // else gameObject.SetActive(false);
         gameObject.SetActive(false);
     }
 }

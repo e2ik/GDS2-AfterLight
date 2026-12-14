@@ -421,8 +421,7 @@ public class PlayerCombatController : MonoBehaviour
             ChargeSkillMeter(Mathf.Min(Time.deltaTime * passiveEnergyRegenMult, passiveEnergyCap - SkillMeter));
     }
 
-    // Shared gate: true while the player is occupied by another system
-    // (healing, plunge, UI lock, climbing) and new action input must be ignored.
+    // True while another system occupies the player and new action input must be ignored.
     private bool ActionInputBlocked =>
         movement.IsHealing || isPlunging || movement.IsUILocked || movement.IsClimbing;
 

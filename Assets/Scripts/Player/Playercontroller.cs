@@ -78,8 +78,6 @@ public class PlayerController : MonoBehaviour
     private bool groundIsDropPlatform;
     public bool IsOnDropPlatform { get; private set; }
     [SerializeField] private float perfectDodgeWindow = 0.1f;
-    private float neutralDashStartTime = float.NegativeInfinity;
-    private float neutralDashInvulnTimer;
 
     [Header("Hazard Settings")]
     [SerializeField] private float hazardousKnockbackForce = 12f;
@@ -102,19 +100,12 @@ public class PlayerController : MonoBehaviour
     [Tooltip("Delay after a climb ends or is cancelled before another climb can start.")]
     [SerializeField] private float climbCooldown = 0.1f;
     [SerializeField, Min(0f)] private float dropClimbBlockDuration = 0.5f;
-    private float climbBlockedUntil;
 
     private PlayerEdgeDetection edgeDetection;
-    private Vector2 climbStartPos;
-    private Vector2 climbEndPos;
-    private bool climbMadeKinematic;
-    private float climbStartTime;
-    private bool canClimbEdge = true;
-    private bool isClimbing;
+    private PlayerClimb climb;
 
-    // True while a climbable ledge is beside the player. Set by the controller each physics
-    // step; other scripts can read it but shouldn't write it.
-    [HideInInspector] public bool onEdge;
+    // True while a climbable ledge is beside the player; read-only for other scripts.
+    [HideInInspector] public bool onEdge => climb != null && climb.OnEdge;
 
     [Header("Detection Settings")]
     public LayerMask groundLayer;
@@ -130,18 +121,19 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private bool drawDetectionGizmos = true;
 
     private bool jumpPressed, jumpReleased, isGrounded, onWall, isWallSliding, isWallJumping;
-    private bool dashPressed, dashReleased, isDashing;
+    private bool dashPressed, dashReleased;
+    private PlayerDash dash;
     private bool isStaggered => hitResponse.IsStaggered;
     private bool isBouncing => hitResponse.IsBouncing;
     private bool gravityZeroLockActive, inventoryPressed;
     private bool healPressed, isHealing;
-    private const float InputDeadzone = 0.1f;
+    internal const float InputDeadzone = 0.1f;
     private Collider2D currentPassThroughPlatform;
     private Collider2D groundCollider;
 
     private float horizontalInput, verticalInput, coyoteTimeCounter, wallCoyoteTimer, wallJumpTimer, wallContactTimer;
     private float wallReleaseTimer;
-    private float dashTimer, dashDirection, wallJumpDirection, wallSide;
+    private float wallJumpDirection, wallSide;
     private bool wasWallSliding;
     private float jumpBufferTimer;
     private bool jumpHeld;
@@ -187,22 +179,49 @@ public class PlayerController : MonoBehaviour
     }
     public bool IsGrounded => isGrounded;
     public bool IsWallSliding => isWallSliding;
-    public bool IsDashing => isDashing;
-    private bool isDashLocked;
-    public bool IsDashLocked => isDashLocked;
-    public bool IsDirectionalDash { get; private set; }
+    public bool IsDashing => dash != null && dash.IsDashing;
+    public bool IsDashLocked => dash != null && dash.IsDashLocked;
+    public bool IsDirectionalDash => dash != null && dash.IsDirectionalDash;
     public bool IsStaggered => isStaggered;
     public bool IsBouncing => isBouncing;
-    public bool IsNeutralDash => isDashing && !IsDirectionalDash;
-    public bool IsInPerfectDodgeWindow => IsNeutralDash && !isDashLocked && Time.time - neutralDashStartTime <= perfectDodgeWindow;
-    public bool IsNeutralDashInvulnerable => IsNeutralDash || neutralDashInvulnTimer > 0f;
-    public bool IsDirectionalDashInvulnerable => directionalDashInvulnerable && isDashing && IsDirectionalDash && !isDashLocked;
-    public bool IsInvulnerable => IsNeutralDashInvulnerable || IsDirectionalDashInvulnerable;
-    public bool IsClimbing => isClimbing;
+    public bool IsNeutralDash => dash != null && dash.IsNeutralDash;
+    public bool IsInPerfectDodgeWindow => dash != null && dash.IsInPerfectDodgeWindow;
+    public bool IsNeutralDashInvulnerable => dash != null && dash.IsNeutralDashInvulnerable;
+    public bool IsDirectionalDashInvulnerable => dash != null && dash.IsDirectionalDashInvulnerable;
+    public bool IsInvulnerable => dash != null && dash.IsInvulnerable;
+    public bool IsClimbing => climb != null && climb.IsClimbing;
+    private bool isClimbing => climb != null && climb.IsClimbing;
     public Bounds BodyBounds => Application.isPlaying ? cachedBounds : ComputePlayerBounds();
 
     // Lazy so edit-mode reads (inspector BodyBounds, gizmos) work before Awake has run.
-    private PlayerPhysicsChecks PhysicsChecks => physicsChecks ??= new PlayerPhysicsChecks(transform);
+    internal PlayerPhysicsChecks PhysicsChecks => physicsChecks ??= new PlayerPhysicsChecks(transform);
+
+    // Internal surface for the movement cluster objects.
+    internal Rigidbody2D Body => rb;
+    internal Transform Self => transform;
+    internal Collider2D RawGroundCollider => groundCollider;
+    internal Bounds CachedBounds => cachedBounds;
+    internal float HorizontalInput => horizontalInput;
+    internal PlayerCombatController Combat => combat;
+    internal PlayerAnimation Animation => playerAnimation;
+    internal Collider2D[] PlayerColliders => playerColliders;
+    internal float LastJumpTime => lastJumpTime;
+    internal bool DashPressed => dashPressed;
+    internal bool DashReleased => dashReleased;
+
+    internal void FlipTo(int dir)
+    {
+        FacingDirection = dir;
+        transform.localScale = new Vector3(FacingDirection, transform.localScale.y, transform.localScale.z);
+    }
+
+    // The climb takes over from a wall jump or wall slide.
+    internal void EndWallJumpTakeover()
+    {
+        isWallJumping = false;
+        isWallSliding = false;
+        CancelInvoke(nameof(StopWallJumping));
+    }
     public bool IsHealing => isHealing;
     private bool IsSkillBaseLocked =>
         combat.IsSkillPhysicsLocked
@@ -210,7 +229,7 @@ public class PlayerController : MonoBehaviour
 
     public bool IsSkillActive => IsSkillBaseLocked || combat.IsSkilling;
     public bool IsMovementLockedBySkill => IsSkillBaseLocked || combat.IsSkillingWithMovementLock;
-    private bool IsFrozenOrSkillLocked => IsMovementFrozen || IsMovementLockedBySkill || combat.IsPlunging;
+    internal bool IsFrozenOrSkillLocked => IsMovementFrozen || IsMovementLockedBySkill || combat.IsPlunging;
 
     private Vector2 currentSurfaceNormal = Vector2.up;
     public Vector2 CurrentSurfaceNormal => currentSurfaceNormal;
@@ -236,7 +255,33 @@ public class PlayerController : MonoBehaviour
         playerColliders = GetComponentsInChildren<Collider2D>(true);
         boundsColliders = BuildBoundsColliders();
         edgeDetection = GetComponentInChildren<PlayerEdgeDetection>(true);
+        climb = new PlayerClimb(this, edgeDetection);
+        climb.ClimbStartOffset = climbStartOffset;
+        climb.ClimbEndOffset = climbEndOffset;
+        climb.ClimbEndFeetOnLedge = climbEndFeetOnLedge;
+        climb.UseGroundedClimbStartOffset = useGroundedClimbStartOffset;
+        climb.GroundedClimbStartOffset = groundedClimbStartOffset;
+        climb.DebugClimb = debugClimb;
+        climb.ClimbEndClearance = climbEndClearance;
+        climb.ClimbTimeout = climbTimeout;
+        climb.ClimbCooldown = climbCooldown;
+        dash = new PlayerDash(this);
+        dash.DashVelocity = dashVelocity;
+        dash.BackDashMultiplier = backDashMultiplier;
+        dash.DashDuration = dashDuration;
+        dash.DashCoolDown = dashCoolDown;
+        dash.DashSkillEnergyCost = dashSkillEnergyCost;
+        dash.NeutralDashInvulnExtension = neutralDashInvulnExtension;
+        dash.DirectionalDashInvulnerable = directionalDashInvulnerable;
+        dash.PreventDashBumpFlag = preventDashBump;
+        dash.DashFlatGroundNormalY = dashFlatGroundNormalY;
+        dash.PerfectDodgeWindow = perfectDodgeWindow;
+        dash.DashEvent = dashEvent;
+        Context = new PlayerContext(transform, rb, stats, combat, this, playerAnimation);
     }
+
+    // Shared bundle for the state machine and movement clusters.
+    public PlayerContext Context { get; private set; }
 
     private void Start()
     {
@@ -294,7 +339,7 @@ public class PlayerController : MonoBehaviour
 
     private void Update()
     {
-        if (neutralDashInvulnTimer > 0f) neutralDashInvulnTimer -= Time.deltaTime;
+        if (dash != null) dash.TickInvulnerability(Time.deltaTime);
 
         if (!IsUILocked && CanMove()) Flip();
         UpdatePendingTurnEffect();
@@ -391,15 +436,15 @@ public class PlayerController : MonoBehaviour
         UpdateDropPlatformCheck();
         WallCheckUpdate();
 
-        HandleEdgeClimb();
+        if (climb != null) climb.Handle();
         HandleStepUp();
         UpdateScriptedWalk();
         HandleMovement();
         HandleWallSlide();
         HandleJump();
         HandleWallJump();
-        HandleDash();
-        PreventDashBump();
+        if (dash != null) dash.Handle();
+        if (dash != null) dash.PreventBump();
         HandlePlunge();
 
         UpdateGravity();
@@ -423,7 +468,7 @@ public class PlayerController : MonoBehaviour
 
         if (freeze)
         {
-            if (isDashing && !isDashLocked)
+            if (IsDashing && !IsDashLocked)
             {
                 CancelInvoke(nameof(StopDashing));
                 StopDashing();
@@ -481,8 +526,7 @@ public class PlayerController : MonoBehaviour
         rb.gravityScale = 0f;
     }
 
-    // Generic gravity override. Combat drives this for skill charge and
-    // skill execution states; movement owns none of that semantics itself.
+    // Generic gravity override, driven by combat for skill charge/execution states.
     public void SetGravityZeroLock(bool active)
     {
         if (gravityZeroLockActive == active) return;
@@ -501,7 +545,7 @@ public class PlayerController : MonoBehaviour
     public bool CanMove() => (InputEnabled || scriptedWalkActive)
                              && !IsMovementFrozen
                              && !isWallJumping
-                             && !isDashing
+                             && !IsDashing
                              && !isStaggered
                              && !isWallSliding
                              && !IsMovementLockedBySkill
@@ -547,7 +591,7 @@ public class PlayerController : MonoBehaviour
     private void HandleStepUp()
     {
         if (!isGrounded) return;
-        if (IsMovementFrozen || IsMovementLockedBySkill || isStaggered || isWallSliding || isDashing || isClimbing) return;
+        if (IsMovementFrozen || IsMovementLockedBySkill || isStaggered || isWallSliding || IsDashing || isClimbing) return;
         if (Mathf.Abs(horizontalInput) < InputDeadzone) return;
 
         Bounds bounds = cachedBounds;
@@ -588,7 +632,7 @@ public class PlayerController : MonoBehaviour
                 return;
             }
 
-            if (isDashing)
+            if (IsDashing)
             {
                 CancelInvoke(nameof(StopDashing));
                 StopDashing();
@@ -792,160 +836,21 @@ public class PlayerController : MonoBehaviour
         if (wallJumpIgnoresTapCut) jumpReleased = false;
     }
 
-    private void HandleDash()
-    {
-        dashTimer = isDashing ? dashCoolDown : dashTimer - Time.fixedDeltaTime;
+    public bool ForceNeutralDash() => dash != null && dash.ForceNeutral();
 
-        if (dashPressed && isGrounded && dashTimer <= 0f)
-        {
-            if (isClimbing) return;
-            if (isHealing) return;
-            if (combat.IsPlunging) return;
-            if (isBouncing) return;
-            if (combat.IsChargeInputHeld) return;
-            if (combat.IsSkilling) return;
-            if (combat.SkillMeter <= 0f) return;
-            if (combat.IsParrying) combat.CancelParry();
-            if (IsMovementFrozen) return;
-            if (combat.IsAttacking) combat.ForceCancelAttack();
+    public void SetDashLockedDuringAttack(bool locked) => dash?.SetLocked(locked);
 
-            combat.ChargeSkillMeter(-dashSkillEnergyCost);
-            AudioManager.PlaySFX(dashEvent);
+    public void CancelDash() => dash?.Cancel();
 
-            isDashing = true;
-            isDashLocked = false;
+    private void StopDashing() => dash?.Stop();
 
-            combat.NotifyDashInputReceived();
-
-            float activeDuration = dashDuration;
-
-            if (Mathf.Abs(horizontalInput) > InputDeadzone)
-            {
-                IsDirectionalDash = true;
-                dashDirection = Mathf.Sign(horizontalInput);
-
-                if (FacingDirection != dashDirection)
-                {
-                    FacingDirection = (int)dashDirection;
-                    transform.localScale = new Vector3(FacingDirection, transform.localScale.y, transform.localScale.z);
-                }
-            }
-            else
-            {
-                IsDirectionalDash = false;
-                neutralDashStartTime = Time.time;
-                dashDirection = -FacingDirection;
-                activeDuration *= backDashMultiplier;
-            }
-
-            IgnoreAllAirOnlyPlatformsDuringDash(activeDuration);
-
-            rb.linearVelocity = new Vector2(dashDirection * dashVelocity, rb.linearVelocity.y);
-
-            playerAnimation.TriggerDashEffect();
-            Tutorial.TutorialEvents.Raise(Tutorial.TutorialEvents.PlayerDashed);
-            if (!IsDirectionalDash) Tutorial.TutorialEvents.Raise(Tutorial.TutorialEvents.PlayerBackDashed);
-
-            ConsumeDashInput();
-
-            CancelInvoke(nameof(StopDashing));
-            Invoke(nameof(StopDashing), activeDuration);
-        }
-
-        if (dashReleased) ConsumeDashInput();
-    }
-
-    private void PreventDashBump()
-    {
-        if (!preventDashBump || !isDashing || !isGrounded) return;
-        if (Time.fixedTime - lastJumpTime < 0.1f) return;
-        if (currentSurfaceNormal.y < dashFlatGroundNormalY) return;
-        if (rb.linearVelocityY <= 0f) return;
-
-        rb.linearVelocityY = 0f;
-    }
-
-    public bool ForceNeutralDash()
-    {
-        if (IsMovementFrozen || isClimbing || isStaggered) return false;
-
-        if (combat.IsParrying) combat.CancelParry();
-        if (combat.IsAttacking) combat.ForceCancelAttack();
-
-        isDashing = true;
-        isDashLocked = false;
-        IsDirectionalDash = false;
-        neutralDashStartTime = Time.time;
-        dashDirection = -FacingDirection;
-
-        float activeDuration = dashDuration * backDashMultiplier;
-
-        IgnoreAllAirOnlyPlatformsDuringDash(activeDuration);
-
-        rb.linearVelocity = new Vector2(dashDirection * dashVelocity, rb.linearVelocity.y);
-        playerAnimation.TriggerDashEffect();
-
-        ConsumeDashInput();
-
-        CancelInvoke(nameof(StopDashing));
-        Invoke(nameof(StopDashing), activeDuration);
-        return true;
-    }
-
-    private AirOnlyCollisionPlatform[] airPlatformCache;
-
-    private void IgnoreAllAirOnlyPlatformsDuringDash(float duration)
-    {
-        if (airPlatformCache == null || airPlatformCache.Length == 0)
-        {
-            airPlatformCache = FindObjectsByType<AirOnlyCollisionPlatform>(FindObjectsSortMode.None);
-        }
-        else
-        {
-            foreach (var platform in airPlatformCache)
-            {
-                if (platform == null)
-                {
-                    airPlatformCache = FindObjectsByType<AirOnlyCollisionPlatform>(FindObjectsSortMode.None);
-                    break;
-                }
-            }
-        }
-
-        foreach (var platform in airPlatformCache)
-        {
-            platform.IgnoreCollisionFor(playerColliders, duration);
-        }
-    }
-
-    public void SetDashLockedDuringAttack(bool locked)
-    {
-        if (locked)
-        {
-            CancelInvoke(nameof(StopDashing));
-            isDashing = true;
-            isDashLocked = true;
-        }
-        else
-        {
-            StopDashing();
-        }
-    }
-
-    public void CancelDash()
+    internal void InvokeStopDash(float duration)
     {
         CancelInvoke(nameof(StopDashing));
-        StopDashing();
+        Invoke(nameof(StopDashing), duration);
     }
 
-    private void StopDashing()
-    {
-        if (isDashing && !IsDirectionalDash && !isDashLocked)
-            neutralDashInvulnTimer = neutralDashInvulnExtension;
-
-        isDashing = false;
-        isDashLocked = false;
-    }
+    internal void CancelStopDash() => CancelInvoke(nameof(StopDashing));
 
     private void HandlePlunge()
     {
@@ -954,113 +859,16 @@ public class PlayerController : MonoBehaviour
         rb.linearVelocityX = 0;
     }
 
-    private void HandleEdgeClimb()
-    {
-        if (isClimbing)
-        {
-            rb.linearVelocity = Vector2.zero;
-            if (Time.time - climbStartTime >= climbTimeout) Climb();
-            return;
-        }
-
-        onEdge = false;
-        if (edgeDetection == null || !canClimbEdge || Time.time < climbBlockedUntil) return;
-        if (!InputEnabled || IsFrozenOrSkillLocked || isStaggered || isBouncing || isDashing) return;
-        if (PhysicsChecks.IsOnMovingPlatform(isGrounded, groundCollider)) return;
-        if (combat != null && (combat.IsAttacking || combat.IsSkilling || combat.IsChargeInputHeld || combat.IsPlunging)) return;
-
-        // Look for a ledge on the side being pressed toward, not the side being faced.
-        // Turning is locked during a wall jump, so using facing made ledges on the other
-        // side undetectable until the wall jump ended.
-        bool pressing = Mathf.Abs(horizontalInput) > InputDeadzone;
-        int dir = pressing ? (horizontalInput > 0f ? 1 : -1) : FacingDirection;
-
-        bool groundedSearch = useGroundedClimbStartOffset && isGrounded;
-        if (!edgeDetection.TryFindLedge(cachedBounds, dir, groundedSearch, out Vector2 corner)) return;
-        onEdge = true;
-
-        // Only climb while holding toward the ledge.
-        if (pressing) StartClimb(corner, dir);
-    }
-
-    private void StartClimb(Vector2 corner, int dir)
-    {
-        canClimbEdge = false;
-        isClimbing = true;
-        Tutorial.TutorialEvents.Raise(Tutorial.TutorialEvents.PlayerClimbed);
-        climbStartTime = Time.time;
-
-        combat.CancelAllActions();
-
-        // The climb takes over from a wall jump or wall slide.
-        isWallJumping = false;
-        isWallSliding = false;
-        CancelInvoke(nameof(StopWallJumping));
-
-        if (FacingDirection != dir)
-        {
-            FacingDirection = dir;
-            transform.localScale = new Vector3(FacingDirection, transform.localScale.y, transform.localScale.z);
-        }
-
-        bool groundedClimb = useGroundedClimbStartOffset && isGrounded;
-        Vector2 startOffset = groundedClimb ? groundedClimbStartOffset : climbStartOffset;
-        climbStartPos = corner + new Vector2(startOffset.x * dir, startOffset.y);
-
-        if (debugClimb) Debug.Log($"[Climb] {(groundedClimb ? "grounded" : "air")} climb, ledge height above feet {corner.y - cachedBounds.min.y:F2}", this);
-        climbEndPos = corner + new Vector2(climbEndOffset.x * dir, climbEndOffset.y);
-
-        if (climbEndFeetOnLedge)
-        {
-            float feetOffset = rb.position.y - cachedBounds.min.y;
-            climbEndPos.y = corner.y + feetOffset + climbEndClearance;
-        }
-
-        rb.linearVelocity = Vector2.zero;
-        rb.gravityScale = 0f;
-
-        if (groundedClimb && rb.bodyType == RigidbodyType2D.Dynamic)
-        {
-            rb.bodyType = RigidbodyType2D.Kinematic;
-            climbMadeKinematic = true;
-        }
-
-        TeleportTo(climbStartPos);
-    }
-
-    private void Climb() //triggered in animation events
-    {
-        // Ignore a late event from a climb that was already cancelled or finished.
-        if (!isClimbing) return;
-
-        isClimbing = false;
-        TeleportTo(climbEndPos);
-        RestoreClimbBodyType();
-        rb.linearVelocity = Vector2.zero;
-        Invoke(nameof(AllowClimb), climbCooldown);
-    }
+    private void Climb() => climb?.Finish(); //triggered in animation events
 
     // Stops a climb part-way (knockback, bounce, physics suspended) without moving the player.
-    public void CancelClimb()
-    {
-        if (!isClimbing) return;
+    public void CancelClimb() => climb?.Cancel();
 
-        isClimbing = false;
-        RestoreClimbBodyType();
-        Invoke(nameof(AllowClimb), climbCooldown);
-    }
+    internal void InvokeClimbCooldown(float duration) => Invoke(nameof(AllowClimb), duration);
 
-    private void RestoreClimbBodyType()
-    {
-        if (!climbMadeKinematic) return;
+    private void AllowClimb() => climb?.AllowClimb();
 
-        climbMadeKinematic = false;
-        rb.bodyType = RigidbodyType2D.Dynamic;
-    }
-
-    private void AllowClimb() => canClimbEdge = true;
-
-    private void TeleportTo(Vector2 position)
+    internal void TeleportTo(Vector2 position)
     {
         rb.position = position;
         transform.position = position;
@@ -1272,7 +1080,7 @@ public class PlayerController : MonoBehaviour
         jumpReleased = false;
     }
 
-    private void ConsumeDashInput()
+    internal void ConsumeDashInput()
     {
         dashPressed = false;
         dashReleased = false;
@@ -1461,9 +1269,7 @@ public class PlayerController : MonoBehaviour
         return false;
     }
 
-    // Every player collider except edge detection. The edge detection collider sits out in
-    // front of the body, so including it stretches the bounds and throws off the wall,
-    // ground and step-up checks. Built once, since the collider setup doesn't change.
+    // Every player collider except edge detection, which would stretch the bounds. Built once.
     private Collider2D[] BuildBoundsColliders()
     {
         if (bodyCollider != null) return new[] { bodyCollider };
@@ -1514,7 +1320,7 @@ public class PlayerController : MonoBehaviour
     private IEnumerator DisableCollisionRoutine(Collider2D platform)
     {
         currentPassThroughPlatform = platform;
-        climbBlockedUntil = Time.time + dropClimbBlockDuration;
+        if (climb != null) climb.BlockForDrop(dropClimbBlockDuration);
 
         foreach (var col in playerColliders) Physics2D.IgnoreCollision(col, platform, true);
         yield return new WaitForSeconds(passThroughPlatformDuration);
@@ -1551,7 +1357,7 @@ public class PlayerController : MonoBehaviour
         CancelClimb();
         CancelHeal();
         combat.ForceCancelAttack();
-        if (isDashing) CancelDash();
+        if (IsDashing) CancelDash();
 
         float backX = Mathf.Abs(rb.linearVelocityX) > 0.1f ? -Mathf.Sign(rb.linearVelocityX) : -FacingDirection;
         rb.linearVelocity = Vector2.zero;

@@ -1,11 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-// Pure physics queries for the player body: ground/wall raycasts, platform
-// classification, and bounds computation. Deliberately not a MonoBehaviour and
-// it owns no serialized state — PlayerController keeps every [SerializeField]
-// tuning value in the inspector and passes in what each query needs, so tuned
-// values keep working exactly as before.
+// Pure physics queries for the player body: ground/wall raycasts, platform classification, bounds.
 public class PlayerPhysicsChecks
 {
     private readonly Transform playerRoot;
@@ -76,8 +72,7 @@ public class PlayerPhysicsChecks
         return dropThrough == null || dropThrough.IsDroppable;
     }
 
-    // True when the point above the foot hit is still inside the pass-through platform,
-    // i.e. the player is penetrating it rather than standing on top of it.
+    // True when the point above the foot hit is still inside the pass-through platform.
     public bool IsInsidePassThrough(LayerMask mask, float x, RaycastHit2D footHit, Bounds bodyBounds, float insideTolerance)
     {
         if (footHit.distance <= 0f) return true;
@@ -102,8 +97,7 @@ public class PlayerPhysicsChecks
 
     #region Wall Queries
 
-    // Validates a wall ray hit: normal-angle threshold plus the AirOnlyCollisionPlatform
-    // rules. The caller applies any resulting state changes (surface normal / hit point).
+    // Validates a wall ray hit: normal-angle threshold plus AirOnlyCollisionPlatform rules.
     public bool TryGetWallHit(LayerMask mask, Vector2 origin, float dir, float len, float normalThreshold, Bounds bodyBounds, float airOnlyOverlapTolerance, out RaycastHit2D hit)
     {
         hit = RaycastIgnoringSelf(mask, origin, Vector2.right * dir, len);
@@ -121,9 +115,7 @@ public class PlayerPhysicsChecks
 
     #region Bounds
 
-    // Filters the player's colliders down to the body set used for bounds: skips the edge
-    // detection collider (it sits out in front of the body and would stretch the bounds,
-    // throwing off the wall, ground and step-up checks) and optionally triggers.
+    // Filters colliders down to the body set used for bounds: skips edge detection and optionally triggers.
     public Collider2D[] BuildBoundsColliders(Collider2D[] sourceColliders, bool ignoreTriggers, PlayerEdgeDetection edgeDetector)
     {
         Collider2D[] source = sourceColliders;
@@ -144,8 +136,7 @@ public class PlayerPhysicsChecks
         return result.ToArray();
     }
 
-    // Encapsulates the enabled, active colliders into one bounds. Falls back to a unit
-    // box at the given center when there is nothing to measure.
+    // Enabled, active colliders into one bounds; unit box fallback when there is nothing to measure.
     public Bounds ComputeBounds(Collider2D[] colliders, Vector3 fallbackCenter)
     {
         if (colliders == null || colliders.Length == 0) return new Bounds(fallbackCenter, Vector3.one);

@@ -17,8 +17,7 @@ public class GameDatabase : MonoBehaviour
     public static KeyTemplateDB KeyTemplateDB{get; private set;}
     public static LoreItemTemplateDB LoreItemTemplateDB{get; private set;}
 
-    // ID -> template lookups, built once in Awake so each Get...FromID call is a
-    // dictionary hit instead of a scan through the whole list.
+    // ID -> template lookups, built once in Awake.
     private static Dictionary<string, SecondaryGemBehaviourDefinition> secondaryByID;
     private static Dictionary<string, GearDefinition> gearByID;
     private static Dictionary<string, PrimaryGemBehaviourDefinition> primaryByID;

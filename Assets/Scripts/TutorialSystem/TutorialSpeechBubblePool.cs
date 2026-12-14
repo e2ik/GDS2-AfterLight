@@ -3,8 +3,7 @@ using UnityEngine;
 
 namespace Tutorial
 {
-    // any object can call TutorialSpeechBubblePool.Instance?.Show("Watch out!", transform, duration: 2f); as an example
-    // There are pools set up for each target Transform, so you can have multiple bubbles active at once
+    // Pools one bubble per target Transform; any object can call Instance?.Show(text, target, duration).
     public class TutorialSpeechBubblePool : MonoBehaviour
     {
         public static TutorialSpeechBubblePool Instance { get; private set; }
