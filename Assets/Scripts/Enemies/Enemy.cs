@@ -171,12 +171,32 @@ namespace Enemies
         private float facingLockedUntil;
         private bool wasTargetingPlayer;
 
+        [Header("Perf")]
+        [SerializeField] private float activeRadius = 40f;
+        [SerializeField, Min(0.01f)] private float perceptionInterval = 0.1f;
+        [SerializeField, Min(0.01f)] private float attackTickInterval = 0.05f;
+        private float perceptionAccum;
+        private float attackTickAccum;
+        private float lastSpeed;
+        private Transform cachedCamera;
+        private bool inSortedEnemies;
+        private bool inQueue;
+
+        private bool IsIdleAndFar()
+        {
+            if (IsAttacking || hasAggroed || Context.TargetVisible) return false;
+            if (cachedCamera == null && Camera.main != null) cachedCamera = Camera.main.transform;
+            if (cachedCamera == null) return false;
+            float r = activeRadius;
+            return (transform.position - cachedCamera.position).sqrMagnitude > r * r;
+        }
+
         private void OnEnable()
         {
             Context.Health.OnDamageTaken += OnDamaged;
             Context.Health.OnDeath += OnDeath;
             EnemyCombatTracker.Register(this);
-            if (queueAttackers && !queuedEnemies.Contains(this)) queuedEnemies.Add(this);
+            if (queueAttackers && !inQueue) { queuedEnemies.Add(this); inQueue = true; }
             if (raiseSortingWhenOverlapping) SetupOverlapSorting();
         }
 
@@ -187,9 +207,9 @@ namespace Enemies
             EnemyCombatTracker.Unregister(this);
             EnemyCombatTracker.EnemyStoppedTargeting(this);
             if (Context.Health != null) Context.Health.Invulnerable = false;
-            queuedEnemies.Remove(this);
+            if (inQueue) { queuedEnemies.Remove(this); inQueue = false; }
             waitingInQueue = false;
-            sortedEnemies.Remove(this);
+            if (inSortedEnemies) { sortedEnemies.Remove(this); inSortedEnemies = false; }
             if (sortingGroup != null) sortingGroup.sortingOrder = baseSortingOrder;
 
             if (IsAttacking) MarkAttackEnded();
@@ -342,6 +362,8 @@ namespace Enemies
 
         private void Update()
         {
+            if (IsIdleAndFar()) return;
+
             Context.IgnoreTerrainChecks = ignoreTerrainChecks;
             ApplyTerrainSettings();
 
@@ -362,7 +384,12 @@ namespace Enemies
             }
 
             if (IsAttacking && Context.Target != null) Context.TimeSinceTargetSeen = 0f;
-            observationSO.Tick(Context, Time.deltaTime);
+            perceptionAccum += Time.deltaTime;
+            if (perceptionAccum >= perceptionInterval)
+            {
+                observationSO.Tick(Context, perceptionAccum);
+                perceptionAccum = 0f;
+            }
 
             if (reaggroCooldownTimer > 0f)
             {
@@ -401,7 +428,12 @@ namespace Enemies
             if (!facingLocked)
                 ApplyFacing();
 
-            animator.SetFloat("Speed", Mathf.Abs(Context.Body.linearVelocityX));
+            float speed = Mathf.Abs(Context.Body.linearVelocityX);
+            if (Mathf.Abs(speed - lastSpeed) > 0.01f)
+            {
+                lastSpeed = speed;
+                animator.SetFloat("Speed", speed);
+            }
 
             attackCooldownTimer = Mathf.Max(0, attackCooldownTimer - Time.deltaTime);
             staggerImmunityTimer = Mathf.Max(0, staggerImmunityTimer - Time.deltaTime);
@@ -419,9 +451,12 @@ namespace Enemies
             bool anyAttackInRange = false;
             bool allAttacksOnCooldown = true;
 
+            attackTickAccum += Time.deltaTime;
+            bool tickAttacks = attackTickAccum >= attackTickInterval;
+
             foreach (AttackInstance attack in attacks)
             {
-                attack.Tick(Context, Time.deltaTime);
+                if (tickAttacks) attack.Tick(Context, attackTickAccum);
 
                 if (attack.ManualOnly) continue;
 
@@ -436,6 +471,8 @@ namespace Enemies
                 if (!IsAttacking && attackCooldownTimer <= 0 && Context.CanReachTarget && attack.IsValid)
                     attackReady = true;
             }
+
+            if (tickAttacks) attackTickAccum = 0f;
 
             Context.TargetInRange = usableAttackInRange || (allAttacksOnCooldown && anyAttackInRange);
 
@@ -886,12 +923,13 @@ namespace Enemies
                 baseSortingOrder = sortingGroup.sortingOrder;
             }
 
-            if (!sortedEnemies.Contains(this)) sortedEnemies.Add(this);
+            if (!inSortedEnemies) { sortedEnemies.Add(this); inSortedEnemies = true; }
         }
 
         private void UpdateOverlapSorting()
         {
             if (!raiseSortingWhenOverlapping || sortingGroup == null || spriteRenderer == null) return;
+            if (IsIdleAndFar()) return;
 
             Bounds bounds = spriteRenderer.bounds;
             bounds.Expand(overlapPadding * 2f);
