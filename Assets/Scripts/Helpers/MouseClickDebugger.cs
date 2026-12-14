@@ -4,6 +4,7 @@ using System.Collections.Generic;
 
 public class MouseClickDebugger : MonoBehaviour
 {
+#if UNITY_EDITOR
     private void Update()
     {
         if (Input.GetMouseButtonDown(0))
@@ -41,4 +42,5 @@ public class MouseClickDebugger : MonoBehaviour
             }
         }
     }
+#endif
 }
