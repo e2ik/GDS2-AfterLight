@@ -184,14 +184,15 @@ namespace GameUI
         private float readyPunchRepeatTimer;
         private int readyPunchesRemaining;
 
-        public void Bind(PlayerStats playerStats, PlayerCombatController playerCombat, PlayerEquipmentManager playerEquipment, PlayerHeals playerHeals)
+        public void Bind(Player player)
         {
+            if (player == null) return;
             Unbind();
-            stats = playerStats;
-            combat = playerCombat;
-            equipment = playerEquipment;
-            heals = playerHeals;
-            controller = stats != null ? stats.GetComponent<PlayerController>() : null;
+            stats = player.Stats;
+            combat = player.CombatController;
+            equipment = player.Equipment;
+            heals = player.Heals;
+            controller = player.Controller;
 
             if (controller != null)
             {
@@ -243,6 +244,29 @@ namespace GameUI
             equipment = null;
             heals = null;
             controller = null;
+        }
+
+        private void OnEnable()
+        {
+            TryBind();
+            StartCoroutine(RetryBind());
+        }
+
+        private void TryBind()
+        {
+            if (stats != null) return;
+            if (Services.TryGet(out IPlayerService ps) && ps.Current != null)
+                Bind(ps.Current);
+        }
+
+        private IEnumerator RetryBind()
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                yield return new WaitForSecondsRealtime(0.25f);
+                if (stats != null) yield break;
+                TryBind();
+            }
         }
 
         private void Awake()

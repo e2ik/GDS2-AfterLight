@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -123,8 +124,8 @@ public class InventoryDisplay : GameUI.UIWindow
     public TooltipAnchorSettings TooltipAnchor => tooltipAnchor;
     public bool IsLorePanelOpen => openLoreSetID != null;
 
-    private PlayerInventoryManager invManager;
-    private PlayerEquipmentManager equipManager;
+    private IInventoryService Inv => Services.Get<IInventoryService>();
+    private IEquipmentService Eq => Services.Get<IEquipmentService>();
     private InventoryFilter currentFilter = InventoryFilter.All;
     private int rememberedSlotIndex;
     private int lastObservedSlotIndex = -1;
@@ -398,20 +399,20 @@ public class InventoryDisplay : GameUI.UIWindow
 
     private ERarity? GetCharacterPartRarity(Image part)
     {
-        if (equipManager == null || part == null) return null;
+        if (Eq == null || part == null) return null;
 
         if (part == characterWeaponImage)
-            return equipManager.EquippedWeapon != null ? equipManager.EquippedWeapon.Rarity : (ERarity?)null;
+            return Eq.EquippedWeapon != null ? Eq.EquippedWeapon.Rarity : (ERarity?)null;
 
         if (part == characterArmorImage)
         {
-            GearInstance gear = equipManager.GetEquippedGear(EGearSlot.Armor);
+            GearInstance gear = Eq.GetEquippedGear(EGearSlot.Armor);
             return gear != null ? gear.Rarity : (ERarity?)null;
         }
 
         if (part == characterBootsImage)
         {
-            GearInstance gear = equipManager.GetEquippedGear(EGearSlot.Boots);
+            GearInstance gear = Eq.GetEquippedGear(EGearSlot.Boots);
             return gear != null ? gear.Rarity : (ERarity?)null;
         }
 
@@ -491,15 +492,8 @@ public class InventoryDisplay : GameUI.UIWindow
         if (deleteWorseButton != null)
             deleteWorseButton.onClick.RemoveListener(OnDeleteWorseGearPressed);
 
-        if (invManager != null)
-        {
-            invManager.OnInventoryChanged -= RefreshUI;
-        }
-
-        if (equipManager != null)
-        {
-            equipManager.OnEquipmentChanged -= RefreshUI;
-        }
+        if (Services.TryGet(out IInventoryService inv)) inv.OnInventoryChanged -= RefreshUI;
+        if (Services.TryGet(out IEquipmentService eq)) eq.OnEquipmentChanged -= RefreshUI;
     }
 
     public void ShowAll() => SetFilter(InventoryFilter.All);
@@ -533,34 +527,35 @@ public class InventoryDisplay : GameUI.UIWindow
         }
     }
 
-    public void RegisterInventoryManager(PlayerInventoryManager manager)
+    private void BindManagers()
     {
-        if (invManager != null)
+        if (Services.TryGet(out IInventoryService inv))
         {
-            invManager.OnInventoryChanged -= RefreshUI;
+            inv.OnInventoryChanged -= RefreshUI;
+            inv.OnInventoryChanged += RefreshUI;
         }
 
-        if (equipManager != null)
+        if (Services.TryGet(out IEquipmentService eq))
         {
-            equipManager.OnEquipmentChanged -= RefreshUI;
+            eq.OnEquipmentChanged -= RefreshUI;
+            eq.OnEquipmentChanged += RefreshUI;
         }
+    }
 
-        invManager = manager;
-
-        if (invManager != null)
+    private IEnumerator RebindAfterServiceSwap()
+    {
+        IInventoryService bound = null;
+        while (IsOpen)
         {
-            invManager.OnInventoryChanged += RefreshUI;
+            yield return new WaitForSecondsRealtime(0.25f);
+            if (!IsOpen) yield break;
 
-            equipManager = invManager.GetComponent<PlayerEquipmentManager>();
-            if (equipManager != null)
-            {
-                equipManager.OnEquipmentChanged += RefreshUI;
-            }
+            IInventoryService current = Inv;
+            if (ReferenceEquals(current, bound)) continue;
 
-            if (IsOpen)
-            {
-                RefreshUI();
-            }
+            bound = current;
+            BindManagers();
+            RefreshUI();
         }
     }
 
@@ -588,8 +583,10 @@ public class InventoryDisplay : GameUI.UIWindow
             deleteWorseAction.action.performed += HandleDeleteWorseAction;
         }
 
+        BindManagers();
         ApplyFilterVisuals();
         RefreshUI();
+        StartCoroutine(RebindAfterServiceSwap());
 
         isScrolling = false;
         if (scrollRect != null) scrollRect.verticalNormalizedPosition = 1f;
@@ -693,8 +690,16 @@ public class InventoryDisplay : GameUI.UIWindow
     {
         if (slotContainer != null && slotContainer.childCount > 0)
         {
-            Selectable first = slotContainer.GetChild(0).GetComponentInChildren<Selectable>();
-            if (first != null) { return first; }
+            // Skip slots carrying a new-item badge so the initial focus doesn't clear it.
+            for (int i = 0; i < slotContainer.childCount; i++)
+            {
+                Transform child = slotContainer.GetChild(i);
+                InventorySlot slot = child.GetComponent<InventorySlot>();
+                if (slot != null && slot.ItemIsNew) continue;
+
+                Selectable selectable = child.GetComponentInChildren<Selectable>();
+                if (selectable != null) { return selectable; }
+            }
         }
 
         return base.GetInitialSelectable();
@@ -759,10 +764,10 @@ public class InventoryDisplay : GameUI.UIWindow
 
     private void OnDeleteWorseGearPressed()
     {
-        if (!IsOpen || invManager == null || equipManager == null) return;
+        if (!IsOpen || Inv == null || Eq == null) return;
         if (Services.TryGet(out IUIService ui) && !ui.IsTopmost(this)) return;
 
-        List<object> worse = ItemActionFactory.GetWorseItems(invManager, equipManager, keepNewGear);
+        List<object> worse = ItemActionFactory.GetWorseItems(Inv, Eq, keepNewGear);
         if (worse.Count == 0)
         {
             UpdateDeleteWorseButton(0);
@@ -777,17 +782,17 @@ public class InventoryDisplay : GameUI.UIWindow
 
     private void ConfirmDeleteWorseGear()
     {
-        if (invManager == null || equipManager == null) return;
+        if (Inv == null || Eq == null) return;
 
-        List<object> worse = ItemActionFactory.GetWorseItems(invManager, equipManager, keepNewGear);
+        List<object> worse = ItemActionFactory.GetWorseItems(Inv, Eq, keepNewGear);
         if (worse.Count == 0) return;
 
-        invManager.OnInventoryChanged -= RefreshUI;
+        Inv.OnInventoryChanged -= RefreshUI;
 
         foreach (object item in worse)
-            invManager.RemoveItem(item);
+            Inv.RemoveItem(item);
 
-        invManager.OnInventoryChanged += RefreshUI;
+        Inv.OnInventoryChanged += RefreshUI;
 
         RefreshUI();
     }
@@ -796,8 +801,8 @@ public class InventoryDisplay : GameUI.UIWindow
     {
         if (deleteWorseButton == null && deleteWorseLabel == null) return;
 
-        int count = invManager != null && equipManager != null
-            ? ItemActionFactory.GetWorseItems(invManager, equipManager, keepNewGear).Count
+        int count = Inv != null && Eq != null
+            ? ItemActionFactory.GetWorseItems(Inv, Eq, keepNewGear).Count
             : 0;
 
         UpdateDeleteWorseButton(count);
@@ -1244,28 +1249,28 @@ public class InventoryDisplay : GameUI.UIWindow
             case WeaponInstance weapon:
                 {
                     WeaponDefinition def = GameDatabase.GetWeaponTemplateFromID(weapon.InstTemplateID);
-                    bool equipped = equipManager != null && equipManager.IsWeaponEquipped(weapon);
+                    bool equipped = Eq != null && Eq.IsWeaponEquipped(weapon);
                     return new DisplayItem(item, pickupOrder, "Weapon", def != null ? def.SortOrder : 0, (int)weapon.Rarity, equipped);
                 }
             case GearInstance gear:
                 {
                     GearDefinition def = GameDatabase.GetGearTemplateFromID(gear.InstTemplateID);
-                    bool equipped = equipManager != null && equipManager.IsGearEquipped(gear);
+                    bool equipped = Eq != null && Eq.IsGearEquipped(gear);
                     string groupKey = def != null ? $"Slot:{def.Slot}" : "Slot:Unknown";
                     return new DisplayItem(item, pickupOrder, groupKey, def != null ? def.SortOrder : 0, (int)gear.Rarity, equipped);
                 }
             case PrimaryGemInstance primary:
                 {
                     PrimaryGemBehaviourDefinition def = GameDatabase.GetPrimaryTemplateFromID(primary.InstTemplateID);
-                    bool equipped = equipManager != null && !string.IsNullOrEmpty(primary.InstTemplateID)
-                        && primary.InstTemplateID == equipManager.GetEquippedPrimaryGemID();
+                    bool equipped = Eq != null && !string.IsNullOrEmpty(primary.InstTemplateID)
+                        && primary.InstTemplateID == Eq.GetEquippedPrimaryGemID();
                     string groupKey = $"Primary:{primary.InstTemplateID}";
                     return new DisplayItem(item, pickupOrder, groupKey, def != null ? def.SortOrder : 0, -1, equipped);
                 }
             case SecondaryGemInstance secondary:
                 {
                     SecondaryGemBehaviourDefinition def = GameDatabase.GetSecondaryTemplateFromID(secondary.InstTemplateID);
-                    bool equipped = equipManager != null && equipManager.IsGemEquipped(secondary);
+                    bool equipped = Eq != null && Eq.IsGemEquipped(secondary);
                     string groupKey = $"Secondary:{secondary.InstTemplateID}";
                     return new DisplayItem(item, pickupOrder, groupKey, def != null ? def.SortOrder : 0, (int)secondary.Rarity, equipped);
                 }
@@ -1353,13 +1358,13 @@ public class InventoryDisplay : GameUI.UIWindow
 
     public void RefreshUI()
     {
-        if (slotContainer == null || slotPrefab == null || invManager == null || invManager.currentInventory == null)
+        if (slotContainer == null || slotPrefab == null || Inv == null || Inv.CurrentInventory == null)
             return;
 
         TrackSelection();
         bool hadSlotSelected = GetSelectedSlotIndex() >= 0;
 
-        PlayerInventorySO activeInventory = invManager.currentInventory;
+        PlayerInventorySO activeInventory = Inv.CurrentInventory;
 
         for (int i = slotContainer.childCount - 1; i >= 0; i--)
         {

@@ -9,7 +9,6 @@ using UnityEditor;
 
 public class MapUIManager : GameUI.UIWindow, IMapService
 {
-    public static MapUIManager Instance { get; private set; }
     public bool IsMapOpen => IsOpen;
 
     public static bool IsCloseLocked =>
@@ -89,16 +88,19 @@ public class MapUIManager : GameUI.UIWindow, IMapService
     private bool cursorVisible;
     private bool cursorStateInitialized;
 
+    private static MapUIManager live;
+
     protected override void Awake()
     {
-        base.Awake();
-
-        if (Instance != null && Instance != this)
+        if (live != null && live != this)
         {
             Destroy(gameObject);
             return;
         }
-        Instance = this;
+        live = this;
+
+        base.Awake();
+
         Services.Register<IMapService>(this);
 
         if (closeButton != null)
@@ -579,7 +581,7 @@ public class MapUIManager : GameUI.UIWindow, IMapService
 
     private void OnDestroy()
     {
-        if (Instance == this) Instance = null;
-        Services.Unregister<IMapService>();
+        if (live == this) live = null;
+        Services.Unregister<IMapService>(this);
     }
 }

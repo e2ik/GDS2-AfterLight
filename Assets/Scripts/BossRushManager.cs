@@ -103,11 +103,14 @@ public class BossRushManager : MonoBehaviour
                   stageCleared = false;
                   currentTrigger = null;
                   
-                  FastTravelManager.Instance.TravelTo(stage.arrivalNode, recordProgress: false);
-                  Debug.Log($"[BossRush] Stage {StageIndex}: travelling={FastTravelManager.Instance.IsTravelling}");
+                  if (Services.TryGet(out IFastTravelService fastTravel))
+                  {
+                        fastTravel.TravelTo(stage.arrivalNode, recordProgress: false);
+                        Debug.Log($"[BossRush] Stage {StageIndex}: travelling={fastTravel.IsTravelling}");
 
-                  while (FastTravelManager.Instance.IsTravelling)
-                        yield return null;
+                        while (fastTravel.IsTravelling)
+                              yield return null;
+                  }
 
                   if (!IsActive)
                         yield break;

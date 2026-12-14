@@ -2,8 +2,9 @@ using UnityEngine;
 
 public struct AttackContext
 {
-    public GameObject PlayerGO { get; }
-    public PlayerController PlayerController { get; }
+    public GameObject PlayerGO { get; set; }
+    public PlayerController PlayerController { get; set; }
+    public PlayerCombatController Combat { get; set; }
     public MonoBehaviour Runner;
 
     public Vector2 OriginPoint;

@@ -7,8 +7,6 @@ namespace GameUI
 {
     public class UIManager : MonoBehaviour, IUIService
     {
-        public static UIManager Instance { get; private set; }
-
         [SerializeField] private InputActionAsset actionAsset;
 
         private readonly Stack<UIWindow> openWindows = new Stack<UIWindow>();
@@ -29,14 +27,17 @@ namespace GameUI
             }
         }
 
+        private static UIManager live;
+
         private void Awake()
         {
-            if (Instance != null && Instance != this)
+            if (live != null && live != this)
             {
                 Destroy(gameObject);
                 return;
             }
-            Instance = this;
+            live = this;
+
             Services.Register<IUIService>(this);
 
             InputRebindSaver.Load(actionAsset);
@@ -44,10 +45,8 @@ namespace GameUI
 
         private void OnDestroy()
         {
-            if (Instance == this)
-            {
-                Services.Unregister<IUIService>();
-            }
+            if (live == this) live = null;
+            Services.Unregister<IUIService>(this);
         }
 
         public bool IsTopmost(UIWindow window) => openWindows.Count > 0 && openWindows.Peek() == window;
@@ -81,6 +80,12 @@ namespace GameUI
             }
         }
 
+        public void Open<T>() where T : UIWindow
+        {
+            T window = FindFirstObjectByType<T>(FindObjectsInactive.Include);
+            if (window != null) Open(window);
+        }
+
         public void Close(UIWindow window)
         {
             if (window == null || !window.IsOpen) { return; }
@@ -112,6 +117,13 @@ namespace GameUI
         public void CloseTopmost()
         {
             if (openWindows.Count > 0) { Close(openWindows.Peek()); }
+        }
+        public void Toggle<T>() where T : UIWindow
+        {
+            T window = FindFirstObjectByType<T>(FindObjectsInactive.Include);
+            if (window == null || UIGlobalInput.Instance == null) return;
+            if (HasOpenWindows && InputManager.IsUsingGamepad) return;
+            UIGlobalInput.Instance.ToggleWindow(window);
         }
 
         public void CloseAll()

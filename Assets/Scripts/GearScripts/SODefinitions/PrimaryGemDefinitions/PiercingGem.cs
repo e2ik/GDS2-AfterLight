@@ -23,27 +23,16 @@ public class PiercingGem : PrimaryGemBehaviourDefinition
     [SerializeField] private string chargeAnimatorParameter = "";
     [SerializeField, Min(0f)] private float projectileLifetimeBuffer = 1f;
 
-    private Vector2 direction;
-
     public override void Execute(AttackContext context, float baseDamage, float chargeAmount = 0f)
     {
-        Debug.Log("Pierce To Win");
-
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
-        if (player == null)
-        {
-            Debug.Log("player not found in skill execution");
-            return;
-        }
-        PlayerCombatController pCombat = player.GetComponent<PlayerCombatController>();
-        Vector2 center = player.transform.position;
-        direction = player.GetComponent<Player>()?.Controller?.FacingDirection == 1 ? Vector2.right : Vector2.left;
+        if (context.Combat == null) return;
         AudioManager.PlaySFX(skillEvent);
-        context.Runner.StartCoroutine(AttackRoutine(context, pCombat, baseDamage, chargeAmount));
+        context.Runner.StartCoroutine(AttackRoutine(context, context.Combat, baseDamage, chargeAmount));
     }
 
     private IEnumerator AttackRoutine(AttackContext context, PlayerCombatController playerCombat, float baseDamage, float chargeAmount)
     {
+        Vector2 direction = context.PlayerController != null && context.PlayerController.FacingDirection == -1 ? Vector2.left : Vector2.right;
         float distanceTravelled = 0f;
         var enemiesHit = new HashSet<Collider2D>();
         var testVis = Instantiate(testVisPrefab, context.OriginPoint, Quaternion.identity);

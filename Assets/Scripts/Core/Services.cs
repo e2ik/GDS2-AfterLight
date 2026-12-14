@@ -61,6 +61,13 @@ public static class Services
         RegistryVersion++;
     }
 
+    public static void Unregister<T>(T expected) where T : class
+    {
+        if (ReferenceEquals(Holder<T>.Value, expected))
+            Holder<T>.Value = null;
+        RegistryVersion++;
+    }
+
     public static void Reset()
     {
         for (int i = 0; i < Clearers.Count; i++) Clearers[i]();

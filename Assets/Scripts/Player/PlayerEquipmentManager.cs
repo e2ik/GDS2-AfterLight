@@ -51,7 +51,11 @@ public class PlayerEquipmentManager : MonoBehaviour
         InitializeGearSlots();
     }
 
-    private void OnEnable() => Services.Register<IEquipmentService>(new EquipmentService(this));
+    private void OnEnable()
+    {
+        Services.Register<IEquipmentService>(new EquipmentService(this));
+        OnEquipmentChanged?.Invoke();
+    }
     private void OnDisable() => Services.Register<IEquipmentService>(NullEquipmentService.Instance);
 
     private void InitializeGearSlots()
@@ -318,6 +322,9 @@ public class PlayerEquipmentManager : MonoBehaviour
 
         AttackContext context = new AttackContext
         {
+            PlayerGO = gameObject,
+            PlayerController = gameObject.GetComponent<PlayerController>(),
+            Combat = combatController,
             BaseAttackDamage = scaledAttackDamage,
             BaseAttackCrit = totalCrit,
             BaseAttackRange = equippedWeapon != null ? equippedWeapon.InstRolledRange : 0f,

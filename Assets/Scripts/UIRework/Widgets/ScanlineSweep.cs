@@ -41,10 +41,12 @@ public class ScanlineSweep : MonoBehaviour
     private readonly Vector3[] corners = new Vector3[4];
     private readonly Vector2[] localBands = new Vector2[MaxLines];
     private float elapsed;
+    private Transform canvasSpace;
 
     private void OnEnable()
     {
         elapsed = 0f;
+        canvasSpace = area != null ? area.GetComponentInParent<Canvas>()?.rootCanvas.transform : null;
     }
 
     private void OnDisable()
@@ -63,8 +65,7 @@ public class ScanlineSweep : MonoBehaviour
         elapsed += useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
 
         Rect rect = area.rect;
-        Canvas canvas = area.GetComponentInParent<Canvas>();
-        Transform space = canvas != null ? canvas.rootCanvas.transform : null;
+        Transform space = canvasSpace;
 
         area.GetWorldCorners(corners);
         Vector3 canvasMin = space != null ? space.InverseTransformPoint(corners[0]) : corners[0];

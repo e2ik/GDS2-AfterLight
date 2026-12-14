@@ -6,8 +6,6 @@ using TMPro;
 
 public class ItemTooltip : MonoBehaviour, IItemTooltipService
 {
-    public static ItemTooltip Instance { get; private set; }
-
     public bool IsActiveInHierarchy => gameObject.activeInHierarchy;
     public RectTransform RootRect => rectTransform;
 
@@ -66,14 +64,17 @@ public class ItemTooltip : MonoBehaviour, IItemTooltipService
 
     private static readonly Vector3[] cornerBuffer = new Vector3[4];
 
+    private static ItemTooltip live;
+
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (live != null && live != this)
         {
             Destroy(gameObject);
             return;
         }
-        Instance = this;
+        live = this;
+
         Services.Register<IItemTooltipService>(this);
 
         rectTransform = GetComponent<RectTransform>();
@@ -95,10 +96,8 @@ public class ItemTooltip : MonoBehaviour, IItemTooltipService
 
     private void OnDestroy()
     {
-        if (Instance == this)
-        {
-            Services.Unregister<IItemTooltipService>();
-        }
+        if (live == this) live = null;
+        Services.Unregister<IItemTooltipService>(this);
     }
 
     private void Update()

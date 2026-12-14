@@ -85,9 +85,9 @@ public static class ItemActionFactory
         public string Guid;
     }
 
-    public static bool IsWorseThanOwned(object item, PlayerInventoryManager inventory, PlayerEquipmentManager equip)
+    public static bool IsWorseThanOwned(object item, IInventoryService inventory, IEquipmentService equip)
     {
-        if (item == null || inventory == null || equip == null || inventory.currentInventory == null) return false;
+        if (item == null || inventory == null || equip == null || inventory.CurrentInventory == null) return false;
 
         Dictionary<string, List<WorseCandidate>> incoming = new Dictionary<string, List<WorseCandidate>>();
         switch (item)
@@ -116,31 +116,31 @@ public static class ItemActionFactory
         return false;
     }
 
-    private static Dictionary<string, List<WorseCandidate>> BuildOwnedGroups(PlayerInventoryManager inventory, PlayerEquipmentManager equip)
+    private static Dictionary<string, List<WorseCandidate>> BuildOwnedGroups(IInventoryService inventory, IEquipmentService equip)
     {
         Dictionary<string, List<WorseCandidate>> groups = new Dictionary<string, List<WorseCandidate>>();
 
-        if (inventory.currentInventory.GearInstances != null)
+        if (inventory.CurrentInventory.GearInstances != null)
         {
-            foreach (GearInstance gear in inventory.currentInventory.GearInstances)
+            foreach (GearInstance gear in inventory.CurrentInventory.GearInstances)
                 AddGear(groups, gear, equip, true);
         }
 
         foreach (KeyValuePair<EGearSlot, GearInstance> pair in equip.EquippedGear)
             if (pair.Value != null && !ContainsCandidate(groups, pair.Value, pair.Value.InstanceGUID)) AddGear(groups, pair.Value, equip, false);
 
-        if (inventory.currentInventory.SecondaryGems != null)
+        if (inventory.CurrentInventory.SecondaryGems != null)
         {
-            foreach (SecondaryGemInstance gem in inventory.currentInventory.SecondaryGems)
+            foreach (SecondaryGemInstance gem in inventory.CurrentInventory.SecondaryGems)
                 AddGem(groups, gem, equip, true);
         }
 
         SecondaryGemInstance equippedGem = equip.SecondaryGem;
         if (equippedGem != null && !ContainsCandidate(groups, equippedGem, equippedGem.InstanceGUID)) AddGem(groups, equippedGem, equip, false);
 
-        if (inventory.currentInventory.Weapons != null)
+        if (inventory.CurrentInventory.Weapons != null)
         {
-            foreach (WeaponInstance weapon in inventory.currentInventory.Weapons)
+            foreach (WeaponInstance weapon in inventory.CurrentInventory.Weapons)
                 AddWeapon(groups, weapon, equip, true);
         }
 
@@ -150,10 +150,10 @@ public static class ItemActionFactory
         return groups;
     }
 
-    public static List<object> GetWorseItems(PlayerInventoryManager inventory, PlayerEquipmentManager equip, bool keepNewItems)
+    public static List<object> GetWorseItems(IInventoryService inventory, IEquipmentService equip, bool keepNewItems)
     {
         List<object> result = new List<object>();
-        if (inventory == null || equip == null || inventory.currentInventory == null) return result;
+        if (inventory == null || equip == null || inventory.CurrentInventory == null) return result;
 
         Dictionary<string, List<WorseCandidate>> groups = BuildOwnedGroups(inventory, equip);
 
@@ -182,7 +182,7 @@ public static class ItemActionFactory
         return result;
     }
 
-    private static void AddGear(Dictionary<string, List<WorseCandidate>> groups, GearInstance gear, PlayerEquipmentManager equip, bool inInventory)
+    private static void AddGear(Dictionary<string, List<WorseCandidate>> groups, GearInstance gear, IEquipmentService equip, bool inInventory)
     {
         if (gear == null) return;
 
@@ -208,7 +208,7 @@ public static class ItemActionFactory
         });
     }
 
-    private static void AddGem(Dictionary<string, List<WorseCandidate>> groups, SecondaryGemInstance gem, PlayerEquipmentManager equip, bool inInventory)
+    private static void AddGem(Dictionary<string, List<WorseCandidate>> groups, SecondaryGemInstance gem, IEquipmentService equip, bool inInventory)
     {
         if (gem == null || string.IsNullOrEmpty(gem.InstTemplateID)) return;
 
@@ -233,7 +233,7 @@ public static class ItemActionFactory
         });
     }
 
-    private static void AddWeapon(Dictionary<string, List<WorseCandidate>> groups, WeaponInstance weapon, PlayerEquipmentManager equip, bool inInventory)
+    private static void AddWeapon(Dictionary<string, List<WorseCandidate>> groups, WeaponInstance weapon, IEquipmentService equip, bool inInventory)
     {
         if (weapon == null) return;
 
@@ -321,8 +321,7 @@ public static class ItemActionFactory
 
     public static PlayerEquipmentManager GetEquipment()
     {
-        Player player = Services.Get<IPlayerService>().Current;
-        return player != null ? player.Equipment : null;
+        return Services.Get<IEquipmentService>().Equipment;
     }
 
     public static SecondaryGemInstance GetComparableGem(SecondaryGemInstance gem, PlayerEquipmentManager equip)
@@ -411,11 +410,8 @@ public static class ItemActionFactory
 
         if (item == null) return false;
 
-        Player player = Services.Get<IPlayerService>().Current;
-        if (player == null) return false;
-
-        equip = player.Equipment;
-        inventory = player.Inventory;
+        equip = Services.Get<IEquipmentService>().Equipment;
+        inventory = Services.Get<IInventoryService>().Inventory;
         return equip != null && inventory != null;
     }
 

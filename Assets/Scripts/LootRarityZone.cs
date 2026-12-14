@@ -47,7 +47,7 @@ public class LootRarityZone : MonoBehaviour
         Player player = Services.Get<IPlayerService>().Current;
         if (player == null) return false;
 
-        if (!ItemActionFactory.IsWorseThanOwned(rolledItem, player.Inventory, player.Equipment)) return false;
+        if (!ItemActionFactory.IsWorseThanOwned(rolledItem, Services.Get<IInventoryService>(), Services.Get<IEquipmentService>())) return false;
 
         bool skip = Random.value < worseThanOwnedNoDropChance;
         if (debugRolls) Debug.Log($"[LootRarityZone] {gameObject.scene.name}: drop is worse than owned gear -> {(skip ? "skipped" : "dropped anyway")}", this);

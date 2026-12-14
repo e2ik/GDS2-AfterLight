@@ -5,8 +5,6 @@ using UnityEngine.SceneManagement;
 
 public class FastTravelManager : MonoBehaviour, IFastTravelService
 {
-    public static FastTravelManager Instance { get; private set; }
-
     [SerializeField] private float fadeDuration = 0.5f;
 
     private FastTravelNodeSO lastVisitedNode;
@@ -15,24 +13,24 @@ public class FastTravelManager : MonoBehaviour, IFastTravelService
     public bool IsTravelling { get; private set; }
     public event System.Action OnFastTravelComplete;
 
+    private static FastTravelManager live;
+
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (live != null && live != this)
         {
             Destroy(gameObject);
             return;
         }
-        Instance = this;
+        live = this;
         DontDestroyOnLoad(gameObject);
         Services.Register<IFastTravelService>(this);
     }
 
     private void OnDestroy()
     {
-        if (Instance == this)
-        {
-            Services.Unregister<IFastTravelService>();
-        }
+        if (live == this) live = null;
+        Services.Unregister<IFastTravelService>(this);
     }
 
     public void SetLastInteractedNode(FastTravelNodeSO node)

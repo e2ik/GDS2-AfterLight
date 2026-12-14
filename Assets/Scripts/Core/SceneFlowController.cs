@@ -46,7 +46,7 @@ public class SceneFlowController
     public void ReturnToTitle()
     {
         BossRushManager.Instance?.Abort();
-        FastTravelManager.Instance?.CancelTravel();
+        if (Services.TryGet(out IFastTravelService fastTravel)) fastTravel.CancelTravel();
         gm.StartCoroutine(ReturnToTitleRoutine());
     }
 
@@ -399,8 +399,8 @@ public class SceneFlowController
             yield break;
         }
 
-        if (WorldStreamer.Instance != null)
-            yield return WorldStreamer.Instance.PreloadScenes();
+        if (Services.TryGet(out IWorldStreamService streamer))
+            yield return streamer.PreloadScenes();
 
         gm.SpawnPlayerPublic();
 
@@ -413,7 +413,7 @@ public class SceneFlowController
         if (gm.WorldMapState != null)
             gm.WorldMapState.ResetState();
 
-        FastTravelManager.Instance?.ClearLastVisitedNode();
+        if (Services.TryGet(out IFastTravelService fastTravel)) fastTravel.ClearLastVisitedNode();
         CameraRevealTrigger.ClearSessionTriggers();
 
         gm.SetStatePublic(GameManager.GameState.Game);

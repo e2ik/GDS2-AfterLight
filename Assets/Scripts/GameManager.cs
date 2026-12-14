@@ -207,7 +207,7 @@ public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService,
 
     private void Update()
     {
-        if (spawnAllLegendaries && Player != null && Player.Inventory != null)
+        if (spawnAllLegendaries && Services.Get<IInventoryService>().Inventory != null)
         {
             spawnAllLegendaries = false;
             SpawnAllLegendaries();
@@ -218,9 +218,9 @@ public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService,
     
     public void SpawnAllOfRarity(ERarity rarity)
     {
-        if (Player == null || Player.Inventory == null) return;
+        PlayerInventoryManager inventory = Services.Get<IInventoryService>().Inventory;
+        if (inventory == null) return;
 
-        PlayerInventoryManager inventory = Player.Inventory;
         int count = 0;
 
         if (GameDatabase.WeaponTemplateDB != null && GameDatabase.WeaponTemplateDB.weaponTemplates != null)
@@ -258,9 +258,8 @@ public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService,
 
     public void UnlockAllSkills()
     {
-        if (Player == null || Player.Inventory == null) return;
-
-        PlayerInventoryManager inventory = Player.Inventory;
+        PlayerInventoryManager inventory = Services.Get<IInventoryService>().Inventory;
+        if (inventory == null) return;
         
         if (GameDatabase.PrimaryGemTemplateDB != null && GameDatabase.PrimaryGemTemplateDB.primaryGemTemplates != null)
         {

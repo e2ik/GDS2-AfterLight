@@ -6,8 +6,6 @@ using UnityEngine.SceneManagement;
 
 public class WorldStreamer : MonoBehaviour, IWorldStreamService
 {
-    public static WorldStreamer Instance { get; private set; }
-
     public bool IsAligning { get; private set; } = false;
     private string currentLoadedStreamedScene;
 
@@ -38,14 +36,17 @@ public class WorldStreamer : MonoBehaviour, IWorldStreamService
 
     public event Action<Scene> OnSceneStreamed;
 
+    private static WorldStreamer live;
+
     private void Awake()
     {
-        if (Instance != null && Instance != this)
+        if (live != null && live != this)
         {
             Destroy(gameObject);
             return;
         }
-        Instance = this;
+        live = this;
+
         Services.Register<IWorldStreamService>(this);
 
         if (Application.platform != RuntimePlatform.WebGLPlayer)
@@ -68,10 +69,8 @@ public class WorldStreamer : MonoBehaviour, IWorldStreamService
 
     private void OnDestroy()
     {
-        if (Instance == this)
-        {
-            Services.Unregister<IWorldStreamService>();
-        }
+        if (live == this) live = null;
+        Services.Unregister<IWorldStreamService>(this);
     }
 
     private void HandleSceneUnloaded(Scene scene)

@@ -1196,12 +1196,15 @@ public class PlayerCombatController : MonoBehaviour
 
     public bool HasSkillComboHyperArmor => (isSkilling || isChargingSkill) && MatchesSkillHyperArmorCombo();
 
+    private SecondaryGemInstance EquippedSecondaryGem =>
+        player != null && player.Equipment != null ? player.Equipment.SecondaryGem : null;
+
     private bool MatchesSkillHyperArmorCombo()
     {
         if (skillHyperArmorCombos == null || skillHyperArmorCombos.Length == 0 || player == null || player.Equipment == null) return false;
 
         PrimaryGemBehaviourDefinition skill = player.Equipment.SpecialAttackDef;
-        SecondaryGemInstance gem = player.Equipment.SecondaryGem;
+        SecondaryGemInstance gem = EquippedSecondaryGem;
         if (skill == null || gem == null || string.IsNullOrEmpty(gem.InstTemplateID)) return false;
 
         SecondaryGemBehaviourDefinition gemDef = GameDatabase.GetSecondaryTemplateFromID(gem.InstTemplateID);
@@ -1223,27 +1226,27 @@ public class PlayerCombatController : MonoBehaviour
 
     private bool HasGemOfType(SGemType type)
     {
-        SecondaryGemInstance gem = player != null && player.Equipment != null ? player.Equipment.SecondaryGem : null;
+        SecondaryGemInstance gem = EquippedSecondaryGem;
         return gem != null && !string.IsNullOrEmpty(gem.InstTemplateID) && gem.Type == type;
     }
 
     private float GetAttackModifierBonus()
     {
-        SecondaryGemInstance gem = player.Equipment.SecondaryGem;
+        SecondaryGemInstance gem = EquippedSecondaryGem;
         bool hasAttackGem = gem != null && !string.IsNullOrEmpty(gem.InstTemplateID) && gem.Type == SGemType.Attack;
         return hasAttackGem ? attackGemModifierBonus : 0f;
     }
 
     private float GetSkillModifierBonus()
     {
-        SecondaryGemInstance gem = player.Equipment.SecondaryGem;
+        SecondaryGemInstance gem = EquippedSecondaryGem;
         bool hasSkillGem = gem != null && !string.IsNullOrEmpty(gem.InstTemplateID) && gem.Type == SGemType.Skill;
         return hasSkillGem ? skillGemModifierBonus : 0f;
     }
 
     public void CheckEnergyChargePassive(bool isAttack, AttackContext context)
     {
-        SecondaryGemInstance gem = player != null && player.Equipment != null ? player.Equipment.SecondaryGem : null;
+        SecondaryGemInstance gem = EquippedSecondaryGem;
         if (gem == null || string.IsNullOrEmpty(gem.InstTemplateID)) return;
 
         if ((gem.Type == SGemType.Attack && isAttack)
@@ -1268,7 +1271,7 @@ public class PlayerCombatController : MonoBehaviour
         {
             if (!reflectGemParriesHeavy || player == null || player.Equipment == null) return false;
 
-            var secondaryGem = player.Equipment.SecondaryGem;
+            var secondaryGem = EquippedSecondaryGem;
             if (secondaryGem == null || string.IsNullOrEmpty(secondaryGem.InstTemplateID) || secondaryGem.Type != SGemType.Parry)
                 return false;
 
@@ -1279,7 +1282,7 @@ public class PlayerCombatController : MonoBehaviour
 
     public void TryModifyParry(float incomingDamage, Collider2D col)
     {
-        var secondaryGem = player.Equipment.SecondaryGem;
+        var secondaryGem = EquippedSecondaryGem;
 
         if (secondaryGem == null || string.IsNullOrEmpty(secondaryGem.InstTemplateID) || secondaryGem.Type != SGemType.Parry)
             return;
@@ -1294,12 +1297,6 @@ public class PlayerCombatController : MonoBehaviour
                 break;
             case PassiveType.Reflect:
                 TryReflectDmg(secondaryDef, col, incomingDamage);
-                break;
-            case PassiveType.DoT:
-                Debug.Log("parry trying triggering DoT passive");
-                break;
-            default:
-                Debug.Log("secondary gem passive type not implemented for parries");
                 break;
         }
     }
@@ -1326,11 +1323,7 @@ public class PlayerCombatController : MonoBehaviour
 
     private void TryReflectDmg(SecondaryGemBehaviourDefinition behaviourDefinition, Collider2D col, float incomingDamage)
     {
-        if (col == null)
-        {
-            Debug.Log("no collider provided, no reflect damage");
-            return;
-        }
+        if (col == null) return;
         EnemyHealth enemyHealth = ResolveReflectTarget(col);
         if (enemyHealth != null)
         {
@@ -1340,14 +1333,10 @@ public class PlayerCombatController : MonoBehaviour
                 DamageType = EDamageType.Reflect
             };
 
-            behaviourDefinition.Modify(ref context, player.Equipment.SecondaryGem);
+            behaviourDefinition.Modify(ref context, EquippedSecondaryGem);
             context.BaseAttackDamage *= GetDefenseReflectMultiplier();
             int reflectDmg = Mathf.Max(1, Mathf.RoundToInt(context.BaseAttackDamage));
             enemyHealth.ApplyHit(reflectDmg, context);
-        }
-        else
-        {
-            Debug.Log("can't see enemy health, no reflect damage");
         }
     }
 

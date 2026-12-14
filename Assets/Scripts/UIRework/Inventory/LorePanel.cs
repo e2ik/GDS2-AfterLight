@@ -27,12 +27,12 @@ public class LorePanel : MonoBehaviour
 
     private void OnEnable()
     {
+        if (scrollRect == null) scrollRect = GetComponentInChildren<ScrollRect>(true);
         if (scrollAction != null && !scrollAction.action.enabled) scrollAction.action.Enable();
     }
 
     private void Update()
     {
-        if (scrollRect == null) scrollRect = GetComponentInChildren<ScrollRect>(true);
         if (scrollRect == null || scrollRect.content == null) return;
 
         float input = ReadScrollInput();

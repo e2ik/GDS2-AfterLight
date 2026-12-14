@@ -8,6 +8,7 @@ public interface IFastTravelService
     void SetLastInteractedNode(FastTravelNodeSO node);
     void ClearLastVisitedNode();
     void TravelTo(FastTravelNodeSO node, bool recordProgress = true);
+    void CancelTravel();
     void RespawnAtLastFastTravel();
     Transform FindAnchorTransform(string anchorID);
 }

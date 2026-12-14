@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using TMPro;
@@ -23,7 +24,8 @@ public class PlayerStatsDisplay : MonoBehaviour
     private const int GemCritLine = 1;
 
     private PlayerStats playerStats;
-    private PlayerEquipmentManager equipmentManager;
+
+    private IEquipmentService Eq => Services.Get<IEquipmentService>();
 
     private Color attackBaseColor;
     private Color defenseBaseColor;
@@ -40,22 +42,29 @@ public class PlayerStatsDisplay : MonoBehaviour
 
     private void OnEnable()
     {
-        if (playerStats == null && Services.TryGet(out ICharacterStats cs) && cs.Stats != null)
-        {
-            playerStats = cs.Stats;
-            if (Services.TryGet(out IEquipmentService eq) && eq.Equipment != null)
-                equipmentManager = eq.Equipment;
-        }
+        BindStats();
+        StartCoroutine(RebindAfterServiceSwap());
+    }
 
-        if (playerStats == null)
+    private void OnDisable() => UnbindEvents();
+
+    private void OnDestroy() => UnbindEvents();
+
+    private IEnumerator RebindAfterServiceSwap()
+    {
+        for (int i = 0; i < 40; i++)
         {
-            Player player = Services.Get<IPlayerService>().Current;
-            if (player != null)
-            {
-                RegisterPlayer(player);
-                return;
-            }
+            yield return new WaitForSecondsRealtime(0.25f);
+            BindStats();
+            if (playerStats != null)
+                yield break;
         }
+    }
+
+    private void BindStats()
+    {
+        if (playerStats == null && Services.TryGet(out ICharacterStats cs) && cs.Stats != null)
+            playerStats = cs.Stats;
 
         if (playerStats != null)
         {
@@ -65,67 +74,26 @@ public class PlayerStatsDisplay : MonoBehaviour
         }
     }
 
-    private void OnDisable()
-    {
-        UnbindEvents();
-    }
-
-    private void OnDestroy()
-    {
-        UnbindEvents();
-    }
-
-    public void RegisterPlayer(Player player)
-    {
-        UnbindEvents();
-
-        if (player != null)
-        {
-            playerStats = player.GetComponent<PlayerStats>();
-            equipmentManager = player.GetComponent<PlayerEquipmentManager>();
-
-            if (playerStats != null && gameObject.activeInHierarchy)
-            {
-                playerStats.OnStatsRecalculated += RefreshStatsUI;
-            }
-
-            RefreshStatsUI();
-        }
-    }
-
     private void UnbindEvents()
     {
         if (playerStats != null)
-        {
             playerStats.OnStatsRecalculated -= RefreshStatsUI;
-        }
     }
 
     public void RefreshStatsUI()
     {
-        if (playerStats == null)
-        {
-            if (Services.TryGet(out ICharacterStats cs) && cs.Stats != null)
-            {
-                playerStats = cs.Stats;
-                if (Services.TryGet(out IEquipmentService eq) && eq.Equipment != null)
-                    equipmentManager = eq.Equipment;
-            }
-            else
-            {
-                Player player = Services.Get<IPlayerService>().Current;
-                if (player == null) return;
-                RegisterPlayer(player);
-                return;
-            }
-        }
+        if (playerStats == null && Services.TryGet(out ICharacterStats cs) && cs.Stats != null)
+            playerStats = cs.Stats;
+
+        if (playerStats == null) return;
 
         float totalAttack = playerStats.TotalAttack;
         float totalCrit = 0f;
 
-        if (equipmentManager != null)
+        IEquipmentService eq = Eq;
+        if (eq != null)
         {
-            AttackContext attackContext = equipmentManager.GetModifiedAttackContext(isAttack: true);
+            AttackContext attackContext = eq.GetModifiedAttackContext(isAttack: true);
             totalCrit = attackContext.BaseAttackCrit;
         }
 
@@ -162,7 +130,7 @@ public class PlayerStatsDisplay : MonoBehaviour
     {
         CacheBaseColors();
 
-        bool useRarity = colorByAverageRarity && equipmentManager != null && Services.TryGet<IGameConfigService>(out _);
+        bool useRarity = colorByAverageRarity && Eq != null && Services.TryGet<IGameConfigService>(out _);
 
         ApplyColor(attackText, attackBaseColor, useRarity ? CollectAttackRarities() : null);
         ApplyColor(defenseText, defenseBaseColor, useRarity ? CollectDefenseRarities() : null);
@@ -214,7 +182,7 @@ public class PlayerStatsDisplay : MonoBehaviour
                 rarityBuffer.Add(LineRarity(gear.LineRarities, GearAttackLine, gear.Rarity));
         }
 
-        WeaponInstance weapon = equipmentManager.EquippedWeapon;
+        WeaponInstance weapon = Eq.EquippedWeapon;
         if (weapon != null && weapon.InstRolledAttack > 0f)
             rarityBuffer.Add(LineRarity(weapon.LineRarities, WeaponAttackLine, weapon.Rarity));
 
@@ -235,7 +203,7 @@ public class PlayerStatsDisplay : MonoBehaviour
                 rarityBuffer.Add(LineRarity(gear.LineRarities, GearDefenseLine, gear.Rarity));
         }
 
-        WeaponInstance weapon = equipmentManager.EquippedWeapon;
+        WeaponInstance weapon = Eq.EquippedWeapon;
         if (weapon != null && weapon.InstRolledDefense > 0f)
             rarityBuffer.Add(LineRarity(weapon.LineRarities, WeaponDefenseLine, weapon.Rarity));
 
@@ -265,7 +233,7 @@ public class PlayerStatsDisplay : MonoBehaviour
                 rarityBuffer.Add(LineRarity(gear.LineRarities, GearCritLine, gear.Rarity));
         }
 
-        WeaponInstance weapon = equipmentManager.EquippedWeapon;
+        WeaponInstance weapon = Eq.EquippedWeapon;
         if (weapon != null && weapon.InstRolledCrit > 0f)
             rarityBuffer.Add(LineRarity(weapon.LineRarities, WeaponCritLine, weapon.Rarity));
 
@@ -278,9 +246,10 @@ public class PlayerStatsDisplay : MonoBehaviour
 
     private IEnumerable<GearInstance> EquippedGear()
     {
-        if (equipmentManager.EquippedGear == null) yield break;
+        IEquipmentService eq = Eq;
+        if (eq == null || eq.EquippedGear == null) yield break;
 
-        foreach (KeyValuePair<EGearSlot, GearInstance> slot in equipmentManager.EquippedGear)
+        foreach (KeyValuePair<EGearSlot, GearInstance> slot in eq.EquippedGear)
         {
             if (slot.Value != null) yield return slot.Value;
         }
@@ -288,7 +257,10 @@ public class PlayerStatsDisplay : MonoBehaviour
 
     private SecondaryGemInstance EquippedGem()
     {
-        SecondaryGemInstance gem = equipmentManager.SecondaryGem;
+        IEquipmentService eq = Eq;
+        if (eq == null) return null;
+
+        SecondaryGemInstance gem = eq.SecondaryGem;
         return gem != null && !string.IsNullOrEmpty(gem.InstTemplateID) ? gem : null;
     }
 }

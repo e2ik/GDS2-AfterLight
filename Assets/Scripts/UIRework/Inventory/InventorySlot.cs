@@ -164,7 +164,8 @@ public class InventorySlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
         SetSlotDisplay(ctx.Value.Sprite, ctx.Value.Name);
         SetBorderColor(ctx.Value.Rarity);
         UpdateEquippedVisuals(ctx.Value.IsEquipped, ctx.Value.Rarity);
-        SetNewBadgeVisible(GetIsNew(currentItem));
+        bool isNew = GetIsNew(currentItem);
+        SetNewBadgeVisible(isNew);
         UpdateProgressText();
     }
 
@@ -210,6 +211,8 @@ public class InventorySlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHa
             _ => false
         };
     }
+
+    public bool ItemIsNew => currentItem != null && GetIsNew(currentItem);
 
     private static bool ClearIsNew(object item)
     {

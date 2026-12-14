@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class EquipmentDisplay : MonoBehaviour
@@ -9,158 +11,111 @@ public class EquipmentDisplay : MonoBehaviour
     [SerializeField] private EquipmentSlot primarySlot;
     [SerializeField] private EquipmentSlot secondarySlot;
 
-    private PlayerEquipmentManager equipmentManager;
+    private IEquipmentService Eq => Services.Get<IEquipmentService>();
 
     private void OnEnable()
     {
-        if (equipmentManager == null && Services.TryGet(out IEquipmentService svc) && svc.Equipment != null)
-            equipmentManager = svc.Equipment;
+        BindService();
+        RefreshEquipmentUI();
+        StartCoroutine(RebindAfterServiceSwap());
+    }
 
-        if (equipmentManager == null)
-        {
-            equipmentManager = Object.FindFirstObjectByType<PlayerEquipmentManager>();
-        }
+    private void OnDisable() => UnbindManager();
 
-        if (equipmentManager != null)
+    private void OnDestroy() => UnbindManager();
+
+    private IEnumerator RebindAfterServiceSwap()
+    {
+        IEquipmentService bound = null;
+        while (isActiveAndEnabled)
         {
-            equipmentManager.OnEquipmentChanged -= RefreshEquipmentUI;
-            equipmentManager.OnEquipmentChanged += RefreshEquipmentUI;
+            yield return new WaitForSecondsRealtime(0.25f);
+            if (!isActiveAndEnabled) yield break;
+
+            IEquipmentService current = Eq;
+            if (ReferenceEquals(current, bound)) continue;
+
+            bound = current;
+            BindService();
             RefreshEquipmentUI();
         }
     }
 
-    private void OnDisable()
+    private void BindService()
     {
-        UnbindManager();
-    }
-
-    private void OnDestroy()
-    {
-        UnbindManager();
-    }
-
-    public void RegisterEquipmentManager(PlayerEquipmentManager manager)
-    {
-        UnbindManager();
-
-        equipmentManager = manager;
-
-        if (equipmentManager != null && gameObject.activeInHierarchy)
+        if (Services.TryGet(out IEquipmentService svc))
         {
-            equipmentManager.OnEquipmentChanged += RefreshEquipmentUI;
-            RefreshEquipmentUI();
+            svc.OnEquipmentChanged -= RefreshEquipmentUI;
+            svc.OnEquipmentChanged += RefreshEquipmentUI;
         }
     }
 
     private void UnbindManager()
     {
-        if (equipmentManager != null)
-        {
-            equipmentManager.OnEquipmentChanged -= RefreshEquipmentUI;
-        }
+        if (Services.TryGet(out IEquipmentService svc))
+            svc.OnEquipmentChanged -= RefreshEquipmentUI;
     }
 
     public void RefreshEquipmentUI()
     {
-        if (equipmentManager == null)
-        {
-            if (Services.TryGet(out IEquipmentService svc) && svc.Equipment != null)
-                equipmentManager = svc.Equipment;
-            else
-                equipmentManager = Object.FindFirstObjectByType<PlayerEquipmentManager>();
-            if (equipmentManager == null) return;
-        }
+        IEquipmentService eq = Eq;
+        if (eq == null) return;
 
-        GearInstance bodyGear = equipmentManager.GetEquippedGear(EGearSlot.Armor);
-        UpdateGearSlotUI(bodySlot, bodyGear);
-
-        GearInstance bootsGear = equipmentManager.GetEquippedGear(EGearSlot.Boots);
-        UpdateGearSlotUI(bootsSlot, bootsGear);
-
-        if (weaponSlot != null)
-        {
-            WeaponInstance weapon = equipmentManager.EquippedWeapon;
-            if (weapon != null && !string.IsNullOrEmpty(weapon.InstTemplateID))
-            {
-                var def = GameDatabase.GetWeaponTemplateFromID(weapon.InstTemplateID);
-                if (def != null)
-                {
-                    weaponSlot.DisplayItem(def.UISprite, def.UIName, weapon.Rarity);
-                    weaponSlot.SetItem(weapon);
-                }
-                else
-                {
-                    weaponSlot.ClearSlot();
-                }
-            }
-            else
-            {
-                weaponSlot.ClearSlot();
-            }
-        }
-
-        if (primarySlot != null)
-        {
-            PrimaryGemBehaviourDefinition primary = equipmentManager.SpecialAttackDef;
-            if (primary != null)
-            {
-                primarySlot.DisplayItem(primary.UISprite, primary.UIName);
-                primarySlot.SetItem(FindPrimaryInstance(primary));
-            }
-            else
-            {
-                primarySlot.ClearSlot();
-            }
-        }
-
-        if (secondarySlot != null)
-        {
-            SecondaryGemInstance gem = equipmentManager.SecondaryGem;
-            if (gem != null && !string.IsNullOrEmpty(gem.InstTemplateID))
-            {
-                var def = GameDatabase.GetSecondaryTemplateFromID(gem.InstTemplateID);
-                if (def != null)
-                {
-                    secondarySlot.DisplayItem(def.UISprite, def.UIName, gem.Rarity);
-                    secondarySlot.SetItem(gem);
-                }
-                else
-                {
-                    secondarySlot.ClearSlot();
-                }
-            }
-            else
-            {
-                secondarySlot.ClearSlot();
-            }
-        }
+        RenderSlot(bodySlot, eq.GetEquippedGear(EGearSlot.Armor));
+        RenderSlot(bootsSlot, eq.GetEquippedGear(EGearSlot.Boots));
+        RenderSlot(weaponSlot, eq.EquippedWeapon);
+        RenderSlot(primarySlot, FindPrimaryInstance(eq.SpecialAttackDef), eq.SpecialAttackDef);
+        RenderSlot(secondarySlot, eq.SecondaryGem);
     }
 
-    private void UpdateGearSlotUI(EquipmentSlot slotUI, GearInstance gear)
+    private static void RenderSlot(EquipmentSlot slot, object instance, InventoryItemBase def = null)
     {
-        if (slotUI == null) return;
+        if (slot == null) return;
 
-        if (gear != null && !string.IsNullOrEmpty(gear.InstTemplateID))
+        if (def == null)
         {
-            var def = GameDatabase.GetGearTemplateFromID(gear.InstTemplateID);
-            if (def != null)
+            if (instance == null || string.IsNullOrEmpty(GetTemplateID(instance)))
             {
-                slotUI.DisplayItem(def.UISprite, def.UIName, gear.Rarity);
-                slotUI.SetItem(gear);
+                slot.ClearSlot();
                 return;
             }
+            def = ItemActionFactory.GetDefinition(instance);
         }
 
-        slotUI.ClearSlot();
+        if (def == null)
+        {
+            slot.ClearSlot();
+            return;
+        }
+
+        slot.DisplayItem(def.UISprite, def.UIName, GetRarity(instance));
+        slot.SetItem(instance);
     }
+
+    private static string GetTemplateID(object item) => item switch
+    {
+        WeaponInstance w => w.InstTemplateID,
+        GearInstance g => g.InstTemplateID,
+        SecondaryGemInstance s => s.InstTemplateID,
+        PrimaryGemInstance p => p.InstTemplateID,
+        _ => null
+    };
+
+    private static ERarity? GetRarity(object item) => item switch
+    {
+        WeaponInstance w => w.Rarity,
+        GearInstance g => g.Rarity,
+        SecondaryGemInstance s => s.Rarity,
+        _ => null
+    };
 
     private static PrimaryGemInstance FindPrimaryInstance(PrimaryGemBehaviourDefinition def)
     {
-        if (!Services.TryGet(out IInventoryService inv) || inv.Inventory == null) return null;
-        PlayerInventorySO inventory = inv.Inventory.currentInventory;
-        if (inventory == null || inventory.PrimaryGems == null) return null;
+        if (!Services.TryGet(out IInventoryService inv) || inv.CurrentInventory == null) return null;
+        List<PrimaryGemInstance> gems = inv.CurrentInventory.PrimaryGems;
+        if (gems == null) return null;
 
-        foreach (PrimaryGemInstance gem in inventory.PrimaryGems)
+        foreach (PrimaryGemInstance gem in gems)
         {
             if (gem != null && GameDatabase.GetPrimaryTemplateFromID(gem.InstTemplateID) == def)
                 return gem;

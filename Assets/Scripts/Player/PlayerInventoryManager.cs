@@ -9,32 +9,12 @@ public class PlayerInventoryManager : MonoBehaviour
 
     private int nextPickupOrder = 0;
 
-    private void OnEnable() => Services.Register<IInventoryService>(new InventoryService(this));
-    private void OnDisable() => Services.Register<IInventoryService>(NullInventoryService.Instance);
-
-    private void Start()
+    private void OnEnable()
     {
-        Player player = GetComponent<Player>();
-
-        InventoryDisplay invDisplay = Object.FindFirstObjectByType<InventoryDisplay>();
-        if (invDisplay != null)
-        {
-            invDisplay.RegisterInventoryManager(this);
-        }
-
-        PlayerEquipmentManager equipManager = GetComponent<PlayerEquipmentManager>();
-        EquipmentDisplay equipDisplay = Object.FindFirstObjectByType<EquipmentDisplay>();
-        if (equipDisplay != null && equipManager != null)
-        {
-            equipDisplay.RegisterEquipmentManager(equipManager);
-        }
-
-        PlayerStatsDisplay statsDisplay = Object.FindFirstObjectByType<PlayerStatsDisplay>();
-        if (statsDisplay != null && player != null)
-        {
-            statsDisplay.RegisterPlayer(player);
-        }
+        Services.Register<IInventoryService>(new InventoryService(this));
+        OnInventoryChanged?.Invoke();
     }
+    private void OnDisable() => Services.Register<IInventoryService>(NullInventoryService.Instance);
 
     private bool AddToList<T>(ref List<T> list, T item, System.Action<T, int> setPickupOrder, int currentCombinedCount, int cap, bool bypassCap = false) where T : class
     {

@@ -11,22 +11,16 @@ public class ProjectileGem : PrimaryGemBehaviourDefinition
 
     public override void Execute(AttackContext context, float baseDamage, float chargeAmount = 0)
     {
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
-        if (player == null)
-        {
-            Debug.Log("player not found in skill execution");
-            return;
-        }
         AudioManager.PlaySFX(skillEvent);
-        context.Runner.StartCoroutine(DelayedFire(context, player, baseDamage));
+        context.Runner.StartCoroutine(DelayedFire(context, baseDamage));
     }
 
-    private IEnumerator DelayedFire(AttackContext context, GameObject player, float baseDamage)
+    private IEnumerator DelayedFire(AttackContext context, float baseDamage)
     {
         if (spawnDelay > 0f)
             yield return new WaitForSeconds(spawnDelay);
 
-        int facing = player.GetComponent<Player>()?.Controller?.FacingDirection ?? 1;
+        int facing = context.PlayerController != null ? context.PlayerController.FacingDirection : 1;
         Vector2 velocity = new Vector2(facing, 0f) * flySpeedMultiplier;
 
         float skillDamage = baseDamage * (SkillDamageModifier + context.SkillModifierBonus);

@@ -42,20 +42,4 @@ public class Player : MonoBehaviour
     {
         if (Services.TryGet(out IPlayerService players)) players.Unregister(this);
     }
-
-    private void Start()
-    {
-        GameUI.PlayerHUD hud = FindFirstObjectByType<GameUI.PlayerHUD>();
-        if (hud != null)
-        {
-            hud.Bind(GetComponent<PlayerStats>(), GetComponent<PlayerCombatController>(), GetComponent<PlayerEquipmentManager>(), _heals);
-        }
-
-        GameUI.InteractionPopup popup = FindFirstObjectByType<GameUI.InteractionPopup>();
-        InteractionManager interactionManager = GetComponent<InteractionManager>();
-        if (popup != null && interactionManager != null)
-        {
-            popup.Bind(interactionManager);
-        }
-    }
 }

@@ -38,7 +38,6 @@ public class PlayerStats : MonoBehaviour
     [SerializeField, Min(0f)] private float deathScreenDelay = 1.5f;
 
     private Player player;
-    private GameUI.DeathWindow deathWindow;
     private Coroutine landingSuspendRoutine;
     private bool isRespawning;
     private Coroutine deathScreenRoutine;
@@ -74,6 +73,8 @@ public class PlayerStats : MonoBehaviour
         currentHealth = maxHealth;
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
     }
+
+    private void Start() => RecalculateStats();
 
     private void OnEnable()
     {
@@ -137,8 +138,8 @@ public class PlayerStats : MonoBehaviour
         float bestGem = 0f;
         Dictionary<EGearSlot, float> bestGear = new Dictionary<EGearSlot, float>();
 
-        PlayerEquipmentManager equipment = player != null ? player.Equipment : null;
-        PlayerInventorySO owned = player != null && player.Inventory != null ? player.Inventory.currentInventory : null;
+        IEquipmentService equipment = Services.TryGet(out IEquipmentService eq) ? eq : null;
+        IInventoryService inventory = Services.TryGet(out IInventoryService inv) ? inv : null;
 
         if (equipment != null)
         {
@@ -150,6 +151,7 @@ public class PlayerStats : MonoBehaviour
                 bestGem = Mathf.Max(bestGem, equippedGem.InstRolledDamageValue);
         }
 
+        PlayerInventorySO owned = inventory != null ? inventory.CurrentInventory : null;
         if (owned != null)
         {
             if (owned.GearInstances != null)
@@ -169,10 +171,12 @@ public class PlayerStats : MonoBehaviour
     {
         List<WeaponInstance> weapons = new List<WeaponInstance>();
 
-        WeaponInstance equipped = player != null && player.Equipment != null ? player.Equipment.EquippedWeapon : null;
+        IEquipmentService equipment = Services.TryGet(out IEquipmentService eq) ? eq : null;
+        WeaponInstance equipped = equipment != null ? equipment.EquippedWeapon : null;
         if (equipped != null && !string.IsNullOrEmpty(equipped.InstTemplateID)) weapons.Add(equipped);
 
-        PlayerInventorySO owned = player != null && player.Inventory != null ? player.Inventory.currentInventory : null;
+        IInventoryService inventory = Services.TryGet(out IInventoryService inv) ? inv : null;
+        PlayerInventorySO owned = inventory != null ? inventory.CurrentInventory : null;
         if (owned != null && owned.Weapons != null)
         {
             foreach (WeaponInstance weapon in owned.Weapons)
@@ -208,9 +212,10 @@ public class PlayerStats : MonoBehaviour
         gearCritBonus = 0f;
         gemCritBonus = 0f;
 
-        if (player != null)
+        IEquipmentService equipment = Services.TryGet(out IEquipmentService eq) ? eq : null;
+        if (equipment != null)
         {
-            foreach (var slot in player.Equipment.EquippedGear)
+            foreach (var slot in equipment.EquippedGear)
             {
                 GearInstance gear = slot.Value;
                 if (gear != null)
@@ -222,14 +227,14 @@ public class PlayerStats : MonoBehaviour
                 }
             }
 
-            WeaponInstance weapon = player.Equipment.EquippedWeapon;
+            WeaponInstance weapon = equipment.EquippedWeapon;
             if (weapon != null && !string.IsNullOrEmpty(weapon.InstTemplateID))
             {
                 weaponAttackBonus = weapon.InstRolledAttack;
                 gearDefenseBonus += weapon.InstRolledDefense;
             }
 
-            var gem = player.Equipment.SecondaryGem;
+            var gem = equipment.SecondaryGem;
             if (gem != null && !string.IsNullOrEmpty(gem.InstTemplateID))
             {
                 gemAttackBonus = gem.InstRolledDamageValue;
@@ -360,8 +365,7 @@ public class PlayerStats : MonoBehaviour
         }
 
         deathScreenShown = true;
-        GameUI.DeathWindow window = GetDeathWindow();
-        if (window != null) Services.Get<IUIService>().Open(window);
+        Services.Get<IUIService>().Open<GameUI.DeathWindow>();
     }
 
     private IEnumerator WaitForLandingThenSuspend()
@@ -393,8 +397,7 @@ public class PlayerStats : MonoBehaviour
         isRespawning = true;
         Services.Get<EventBus>().Publish(new RespawnStarted());
 
-        GameUI.DeathWindow window = GetDeathWindow();
-        if (window != null) Services.Get<IUIService>().Close(window);
+        Services.Get<IUIService>().CloseTopmost();
 
         StopLandingWait();
         if (player != null) player.Controller.SetPhysicsSuspended(true);
@@ -439,13 +442,6 @@ public class PlayerStats : MonoBehaviour
     {
         if (player != null)
             player.Controller.InputEnabled = !locked;
-    }
-
-    private GameUI.DeathWindow GetDeathWindow()
-    {
-        if (deathWindow == null)
-            deathWindow = FindFirstObjectByType<GameUI.DeathWindow>();
-        return deathWindow;
     }
     public void SetDamageBlocked(object source, bool blocked)
     {

@@ -9,16 +9,10 @@ public class SwordAOEGem : PrimaryGemBehaviourDefinition
 
     public override void Execute(AttackContext context, float baseDamage, float chargeAmount = 0f)
     {
-        GameObject player = GameObject.FindGameObjectWithTag("Player");
-        if (player == null)
-        {
-            Debug.Log("player not found in skill execution");
-            return;
-        }
+        if (context.Combat == null) return;
         AudioManager.PlaySFX(skillEvent);
-        PlayerCombatController pCombat = player.GetComponent<PlayerCombatController>();
-        Vector2 center = player.transform.position;
-        Collider2D[] enemiesInRange = Physics2D.OverlapCircleAll(center, SkillRange, pCombat.enemyLayer);
+        PlayerCombatController pCombat = context.Combat;
+        Collider2D[] enemiesInRange = Physics2D.OverlapCircleAll(context.OriginPoint, SkillRange, pCombat.enemyLayer);
 
         float skillDamage = baseDamage * (SkillDamageModifier + context.SkillModifierBonus);
 

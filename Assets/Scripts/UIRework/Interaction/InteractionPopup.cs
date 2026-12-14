@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using Enemies;
 using TMPro;
@@ -42,6 +43,29 @@ namespace GameUI
         private float currentAlpha;
         private InputActionPrompt[] prompts;
         private float combatBlend;
+
+        private void OnEnable()
+        {
+            TryBind();
+            StartCoroutine(RetryBind());
+        }
+
+        private void TryBind()
+        {
+            if (interactionManager != null) return;
+            if (Services.TryGet(out IPlayerService ps) && ps.Current != null)
+                Bind(ps.Current.InteractionManager);
+        }
+
+        private IEnumerator RetryBind()
+        {
+            for (int i = 0; i < 40; i++)
+            {
+                yield return new WaitForSecondsRealtime(0.25f);
+                if (interactionManager != null) yield break;
+                TryBind();
+            }
+        }
 
         private void Awake()
         {

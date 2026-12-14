@@ -137,7 +137,6 @@ public class PlayerController : MonoBehaviour
     private Rigidbody2D rb;
     private Collider2D[] playerColliders;
     private Collider2D[] boundsColliders;
-    private InventoryDisplay inventoryDisplay;
 
     public bool InputEnabled { get; set; } = true;
     public bool IsScriptedWalking => brain != null && brain.IsScriptedWalking;
@@ -738,15 +737,8 @@ public class PlayerController : MonoBehaviour
         if (!intents.Inventory) return;
         intents.Inventory = false;
 
-        if (inventoryDisplay == null)
-            inventoryDisplay = UnityEngine.Object.FindFirstObjectByType<InventoryDisplay>(FindObjectsInactive.Include);
-
-        if (inventoryDisplay != null && GameUI.UIGlobalInput.Instance != null)
-        {
-            bool anyPanelOpen = Services.TryGet(out IUIService ui) && ui.HasOpenWindows;
-            if (anyPanelOpen && InputManager.IsUsingGamepad) return;
-            GameUI.UIGlobalInput.Instance.ToggleWindow(inventoryDisplay);
-        }
+        if (Services.TryGet(out IUIService ui))
+            ui.Toggle<InventoryDisplay>();
     }
 
     public void ApplyHazardKnockback(Vector2 contactPoint) =>
