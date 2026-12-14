@@ -56,18 +56,25 @@ public class FastTravelManager : MonoBehaviour, IFastTravelService
         lastVisitedNode = null;
     }
 
-    public void TravelTo(FastTravelNodeSO node)
+    public void TravelTo(FastTravelNodeSO node, bool recordProgress = true)
     {
         if (node == null) return;
 
-        SetLastInteractedNode(node);
+        if(recordProgress)
+            SetLastInteractedNode(node);
 
         IsTravelling = true;
-        StartCoroutine(FastTravelRoutine(node));
+        StartCoroutine(FastTravelRoutine(node, recordProgress));
     }
 
     public void RespawnAtLastFastTravel()
     {
+        if (BossRushManager.IsActive)
+        {
+            BossRushManager.Instance.Fail();
+            return;
+        }
+        
         if (lastVisitedNode == null)
         {
             Debug.LogWarning("[FastTravelManager] No fast travel point visited this session; cannot respawn.");
@@ -86,7 +93,7 @@ public class FastTravelManager : MonoBehaviour, IFastTravelService
         flow.ForceReloadAndRespawn(lastVisitedNode, lastVisitedNode.destinationAreaSide, () => OnFastTravelComplete?.Invoke());
     }
 
-    private IEnumerator FastTravelRoutine(FastTravelNodeSO destination)
+    private IEnumerator FastTravelRoutine(FastTravelNodeSO destination, bool recordProgress)
     {
         if (Services.Get<IFadeService>().IsAvailable)
             yield return Services.Get<IFadeService>().FadeOut(fadeDuration);
@@ -165,7 +172,8 @@ public class FastTravelManager : MonoBehaviour, IFastTravelService
                 CameraFollow2D cam = Services.Get<ICameraService>().Current;
                 cam?.SnapToTarget();
 
-                Services.Get<ISaveService>().SaveProgressAtLocation(targetScene, destination.spawnAnchorID, destination.destinationAreaSide);
+                if(recordProgress)
+                    Services.Get<ISaveService>().SaveProgressAtLocation(targetScene, destination.spawnAnchorID, destination.destinationAreaSide);
             }
             else
             {
@@ -204,5 +212,11 @@ public class FastTravelManager : MonoBehaviour, IFastTravelService
 
         Debug.LogWarning($"[FastTravelManager] Spawn anchor '{anchorID}' could not be found among {anchors.Length} total anchors.");
         return null;
+    }
+
+    public void CancelTravel()
+    {
+        StopAllCoroutines();
+        IsTravelling = false;
     }
 }

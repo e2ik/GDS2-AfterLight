@@ -50,8 +50,9 @@ public class PrefabSpawner : MonoBehaviour
 
     public GameObject SpawnedEnemy => spawnedEnemy;
 
-    private bool PrerequisiteMet => string.IsNullOrEmpty(requiredDefeatedBossID) ||
-        Enemies.BossTrigger.IsStoryFlagSet(Enemies.BossTrigger.DefeatedFlagFor(requiredDefeatedBossID));
+    private bool PrerequisiteMet => BossRushManager.IsActive
+                                    || string.IsNullOrEmpty(requiredDefeatedBossID)
+                                    || Enemies.BossTrigger.IsStoryFlagSet(Enemies.BossTrigger.DefeatedFlagFor(requiredDefeatedBossID));
     public bool IsDefeated => (respawnOnlyAfterRest && defeatedSpawners.Contains(SpawnerKey)) || BossStaysDefeated;
 
     private bool BossStaysDefeated => stayDefeatedAfterBossWin && !forcedSpawnAllowed && !string.IsNullOrEmpty(bossID)

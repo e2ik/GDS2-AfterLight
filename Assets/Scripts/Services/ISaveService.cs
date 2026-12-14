@@ -14,4 +14,7 @@ public interface ISaveService
     void SetStoryFlag(string flag);
     InventorySaveData GetInventorySaveData();
     void SaveInventory(InventorySaveData data);
+    bool IsSandBox { get; }
+    void BeginSandBox();
+    void EndSandBox();
 }

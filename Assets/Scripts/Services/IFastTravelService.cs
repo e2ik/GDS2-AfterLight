@@ -7,7 +7,7 @@ public interface IFastTravelService
     event System.Action OnFastTravelComplete;
     void SetLastInteractedNode(FastTravelNodeSO node);
     void ClearLastVisitedNode();
-    void TravelTo(FastTravelNodeSO node);
+    void TravelTo(FastTravelNodeSO node, bool recordProgress = true);
     void RespawnAtLastFastTravel();
     Transform FindAnchorTransform(string anchorID);
 }

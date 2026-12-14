@@ -18,4 +18,7 @@ public sealed class NullSaveService : ISaveService
     public void SetStoryFlag(string flag) { }
     public InventorySaveData GetInventorySaveData() => null;
     public void SaveInventory(InventorySaveData data) { }
+    public bool IsSandBox => false;
+    public void BeginSandBox() { }
+    public void EndSandBox() { }
 }
