@@ -83,6 +83,7 @@ public static class SceneTestSetup
 
     private static void Run(bool auto)
     {
+        ServiceComposition.Compose();
         BakeParticleDatabase(force: false);
 
         if (Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include) != null)

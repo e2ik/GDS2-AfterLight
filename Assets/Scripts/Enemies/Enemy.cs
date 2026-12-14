@@ -42,33 +42,22 @@ namespace Enemies
         [Header("Overlap Sorting")]
         [SerializeField] private bool raiseSortingWhenOverlapping = true;
         [SerializeField] private float overlapPadding = 0f;
-        private static readonly List<Enemy> sortedEnemies = new List<Enemy>();
         private SortingGroup sortingGroup;
         private int baseSortingOrder;
 
         [Header("Attack Cap")]
         [SerializeField] private bool ignoreAttackCap = false;
         [SerializeField, Min(0.1f)] private float attackSlotReserveTimeout = 1f;
-        private static int activeAttackSlots;
-        private static readonly List<float> attackSlotCooldownEnds = new List<float>();
         private bool holdsAttackSlot;
         private float attackSlotTakenTime;
         private bool extraSlotApproved;
         private float nextExtraSlotRollTime;
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetAttackSlots()
-        {
-            activeAttackSlots = 0;
-            attackSlotCooldownEnds.Clear();
-        }
 
         [Header("Attack Queue")]
         [SerializeField] private bool queueAttackers = false;
         [SerializeField, Min(0f)] private float queueSpacing = 1.5f;
         [SerializeField, Min(0f)] private float queueYieldTime = 1.5f;
         private float queueYieldUntil;
-        private static readonly List<Enemy> queuedEnemies = new List<Enemy>();
         private bool waitingInQueue;
 
         [Header("Movement Hitbox")]
@@ -196,7 +185,7 @@ namespace Enemies
             Context.Health.OnDamageTaken += OnDamaged;
             Context.Health.OnDeath += OnDeath;
             EnemyCombatTracker.Register(this);
-            if (queueAttackers && !inQueue) { queuedEnemies.Add(this); inQueue = true; }
+            if (queueAttackers && !inQueue) { EnemyRegistry.Ensure().QueuedEnemies.Add(this); inQueue = true; }
             if (raiseSortingWhenOverlapping) SetupOverlapSorting();
         }
 
@@ -207,9 +196,9 @@ namespace Enemies
             EnemyCombatTracker.Unregister(this);
             EnemyCombatTracker.EnemyStoppedTargeting(this);
             if (Context.Health != null) Context.Health.Invulnerable = false;
-            if (inQueue) { queuedEnemies.Remove(this); inQueue = false; }
+            if (inQueue) { EnemyRegistry.Ensure().QueuedEnemies.Remove(this); inQueue = false; }
             waitingInQueue = false;
-            if (inSortedEnemies) { sortedEnemies.Remove(this); inSortedEnemies = false; }
+            if (inSortedEnemies) { EnemyRegistry.Ensure().SortedEnemies.Remove(this); inSortedEnemies = false; }
             if (sortingGroup != null) sortingGroup.sortingOrder = baseSortingOrder;
 
             if (IsAttacking) MarkAttackEnded();
@@ -273,10 +262,11 @@ namespace Enemies
             IGameConfigService cfg;
             if (!Services.TryGet(out cfg)) return true;
 
-            attackSlotCooldownEnds.RemoveAll(end => Time.time >= end);
-            if (activeAttackSlots + attackSlotCooldownEnds.Count < cfg.MaxConcurrentAttackers) return true;
+            EnemyRegistry reg = EnemyRegistry.Ensure();
+            reg.AttackSlotCooldownEnds.RemoveAll(end => Time.time >= end);
+            if (reg.ActiveAttackSlots + reg.AttackSlotCooldownEnds.Count < cfg.MaxConcurrentAttackers) return true;
 
-            bool extraRoom = activeAttackSlots < cfg.MaxConcurrentAttackers + cfg.MaxExtraAttackers;
+            bool extraRoom = reg.ActiveAttackSlots < cfg.MaxConcurrentAttackers + cfg.MaxExtraAttackers;
             if (!extraRoom) return false;
             if (extraSlotApproved) return true;
             if (cfg.ExtraAttackerChance <= 0f || Time.time < nextExtraSlotRollTime) return false;
@@ -293,7 +283,7 @@ namespace Enemies
             holdsAttackSlot = true;
             extraSlotApproved = false;
             attackSlotTakenTime = Time.time;
-            activeAttackSlots++;
+            EnemyRegistry.Ensure().ActiveAttackSlots++;
         }
 
         private void ReleaseAttackSlot(bool useCooldown)
@@ -301,10 +291,10 @@ namespace Enemies
             if (!holdsAttackSlot) return;
 
             holdsAttackSlot = false;
-            activeAttackSlots = Mathf.Max(0, activeAttackSlots - 1);
+            EnemyRegistry.Ensure().ActiveAttackSlots = Mathf.Max(0, EnemyRegistry.Ensure().ActiveAttackSlots - 1);
 
             float cooldown = Services.TryGet(out IGameConfigService cfg) ? cfg.AttackSlotCooldown : 0f;
-            if (useCooldown && cooldown > 0f) attackSlotCooldownEnds.Add(Time.time + cooldown);
+            if (useCooldown && cooldown > 0f) EnemyRegistry.Ensure().AttackSlotCooldownEnds.Add(Time.time + cooldown);
         }
 
         private void UpdateAttackSlotTimeout()
@@ -650,7 +640,7 @@ namespace Enemies
             float closest = float.MaxValue;
             Enemy leader = null;
 
-            foreach (Enemy other in queuedEnemies)
+            foreach (Enemy other in EnemyRegistry.Ensure().QueuedEnemies)
             {
                 if (other == null || !other.isActiveAndEnabled || other.Context == null) continue;
                 if (other.Context.Target != Context.Target || !other.Context.TargetVisible) continue;
@@ -923,7 +913,7 @@ namespace Enemies
                 baseSortingOrder = sortingGroup.sortingOrder;
             }
 
-            if (!inSortedEnemies) { sortedEnemies.Add(this); inSortedEnemies = true; }
+            if (!inSortedEnemies) { EnemyRegistry.Ensure().SortedEnemies.Add(this); inSortedEnemies = true; }
         }
 
         private void UpdateOverlapSorting()
@@ -935,9 +925,9 @@ namespace Enemies
             bounds.Expand(overlapPadding * 2f);
             int rank = 0;
 
-            for (int i = 0; i < sortedEnemies.Count; i++)
+            for (int i = 0; i < EnemyRegistry.Ensure().SortedEnemies.Count; i++)
             {
-                Enemy other = sortedEnemies[i];
+                Enemy other = EnemyRegistry.Ensure().SortedEnemies[i];
                 if (other == null || other == this || other.spriteRenderer == null || other.sortingGroup == null) continue;
                 if (other.sortingGroup.sortingLayerID != sortingGroup.sortingLayerID) continue;
                 if (other.baseSortingOrder != baseSortingOrder) continue;

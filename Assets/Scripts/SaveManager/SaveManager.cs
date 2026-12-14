@@ -64,7 +64,7 @@ public class SaveManager : MonoBehaviour, ISaveService
         };
     }
 
-    private void WriteEquipmentToSaveData(PlayerEquipmentManager equipment)
+    private void WriteEquipmentToSaveData(IEquipmentService equipment)
     {
         _currentSaveData.equippedGear = equipment.GetEquippedGearSaveData();
         _currentSaveData.equippedSecondaryGem = equipment.SecondaryGem;
@@ -79,7 +79,7 @@ public class SaveManager : MonoBehaviour, ISaveService
 
         if (Services.TryGet(out IEquipmentService equip) && equip.Equipment != null)
         {
-            WriteEquipmentToSaveData(equip.Equipment);
+            WriteEquipmentToSaveData(equip);
         }
 
         if (TutorialDirector.Instance != null)
@@ -160,11 +160,11 @@ public class SaveManager : MonoBehaviour, ISaveService
         }
 
         if (Services.TryGet(out IInventoryService inv) && inv.Inventory != null)
-            _currentSaveData.inventoryData = inv.Inventory.ToSaveData();
+            _currentSaveData.inventoryData = inv.ToSaveData();
 
         if (Services.TryGet(out IEquipmentService equip) && equip.Equipment != null)
         {
-            WriteEquipmentToSaveData(equip.Equipment);
+            WriteEquipmentToSaveData(equip);
         }
 
         CommitToDisk();
