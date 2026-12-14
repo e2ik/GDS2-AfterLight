@@ -99,6 +99,7 @@ public class MapUIManager : GameUI.UIWindow
             return;
         }
         Instance = this;
+        Services.Register<IMapService>(this);
 
         if (closeButton != null)
         {
@@ -575,4 +576,10 @@ public class MapUIManager : GameUI.UIWindow
         return nodes;
     }
 #endif
+
+    private void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+        Services.Unregister<IMapService>(this);
+    }
 }

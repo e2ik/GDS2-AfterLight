@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 
@@ -142,7 +142,7 @@ public class FastTravelPoint : MonoBehaviour, IInteractable
     {
         get
         {
-            if (MapUIManager.Instance != null && MapUIManager.Instance.IsMapOpen)
+            if (Services.TryGet(out IMapService map) && map.IsMapOpen)
                 return false;
 
             return canBeInteractedWith && !isInteracting;
@@ -206,12 +206,12 @@ public class FastTravelPoint : MonoBehaviour, IInteractable
 
         Player restingPlayer = interactingPlayer;
 
-        if (MapUIManager.Instance != null)
+        if (Services.TryGet(out IMapService map))
         {
-            MapUIManager.Instance.OpenMap(nodeData);
-            Tutorial.TutorialEvents.Raise(Tutorial.TutorialEvents.MapOpened);
+            map.OpenMap(nodeData);
+                Tutorial.TutorialEvents.Raise(Tutorial.TutorialEvents.MapOpened);
 
-            while (MapUIManager.Instance != null && MapUIManager.Instance.IsMapOpen)
+            while (map.IsMapOpen)
                 yield return null;
 
             Tutorial.TutorialEvents.Raise(Tutorial.TutorialEvents.MapClosed);

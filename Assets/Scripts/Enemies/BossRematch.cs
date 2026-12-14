@@ -64,7 +64,7 @@ public class BossRematch : MonoBehaviour, IInteractable
     {
         float waited = 0f;
 
-        while (UIManager.Instance != null && UIManager.Instance.IsInputLocked && waited < 2f)
+        while (Services.TryGet(out IUIService ui) && ui.IsInputLocked && waited < 2f)
         {
             waited += Time.unscaledDeltaTime;
             yield return null;
