@@ -415,7 +415,7 @@ public class PlayerCombatController : MonoBehaviour
             }
         }
 
-        if (player.StateMachine.IsPerformingAction)
+        if (player.Controller.IsPerformingAction)
             ResetPassiveEnergyTimer();
         if (passiveEnergyRecoveryTimer <= 0f && SkillMeter < passiveEnergyCap)
             ChargeSkillMeter(Mathf.Min(Time.deltaTime * passiveEnergyRegenMult, passiveEnergyCap - SkillMeter));

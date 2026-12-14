@@ -75,7 +75,7 @@ public class PlayerAnimation : MonoBehaviour
 
         if (Time.time >= bounceAnimUntil) return;
 
-        string reason = player.StateMachine.GetPlungeHoldCancelReason(Time.time < hurtHoldUntil);
+        string reason = player.Controller.GetPlungeHoldCancelReason(Time.time < hurtHoldUntil);
         if (reason != null && !plungeHit)
         {
             if (debugPlungeHold) Debug.Log($"[PlungeHold] cancelled: {reason}", this);
@@ -498,7 +498,7 @@ public class PlayerAnimation : MonoBehaviour
         bool isBouncing = player.Controller.IsBouncing;
         ApplyPlungeHitHold(ref isPlunging, ref isBouncing);
 
-        bool attackSuppressed = player.StateMachine.IsAttackSuppressed(isPlunging);
+        bool attackSuppressed = player.Controller.IsAttackSuppressed(isPlunging);
         bool isAttacking = attackSuppressed ? false : player.CombatController.IsAttacking;
         int attackIndex = attackSuppressed ? 0 : player.CombatController.CurrentComboIndex;
 

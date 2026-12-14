@@ -33,14 +33,6 @@ public class Player : MonoBehaviour
     private PlayerHeals _heals;
     public PlayerHeals Heals => _heals ??= GetComponent<PlayerHeals>();
 
-    private PlayerStateMachine _stateMachine;
-    public PlayerStateMachine StateMachine => _stateMachine ??= GetComponent<PlayerStateMachine>();
-
-    private void Awake()
-    {
-        if (GetComponent<PlayerStateMachine>() == null) gameObject.AddComponent<PlayerStateMachine>();
-    }
-
     private void OnEnable()
     {
         if (Services.TryGet(out IPlayerService players)) players.Register(this);

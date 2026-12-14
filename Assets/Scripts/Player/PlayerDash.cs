@@ -6,6 +6,7 @@ using UnityEngine;
 public class PlayerDash
 {
     private readonly PlayerController owner;
+    public PlayerIntents Intents;
 
     // Tuning, mirrored from the controller's serialized fields.
     public float DashVelocity;
@@ -53,7 +54,7 @@ public class PlayerDash
     {
         dashTimer = IsDashing ? DashCoolDown : dashTimer - Time.fixedDeltaTime;
 
-        if (owner.DashPressed && owner.IsGrounded && dashTimer <= 0f)
+        if (Intents.DashPressed && owner.IsGrounded && dashTimer <= 0f)
         {
             PlayerCombatController combat = owner.Combat;
             if (owner.IsClimbing) return;
@@ -103,12 +104,12 @@ public class PlayerDash
             TutorialEvents.Raise(TutorialEvents.PlayerDashed);
             if (!IsDirectionalDash) TutorialEvents.Raise(TutorialEvents.PlayerBackDashed);
 
-            owner.ConsumeDashInput();
+            Intents.ConsumeDash();
 
             owner.InvokeStopDash(activeDuration);
         }
 
-        if (owner.DashReleased) owner.ConsumeDashInput();
+        if (Intents.DashReleased) Intents.ConsumeDash();
     }
 
     // Was PlayerController.PreventDashBump.
@@ -144,7 +145,7 @@ public class PlayerDash
         owner.Body.linearVelocity = new Vector2(dashDirection * DashVelocity, owner.Body.linearVelocity.y);
         owner.Animation.TriggerDashEffect();
 
-        owner.ConsumeDashInput();
+        Intents.ConsumeDash();
 
         owner.InvokeStopDash(activeDuration);
         return true;
