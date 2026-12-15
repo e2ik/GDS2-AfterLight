@@ -1,7 +1,7 @@
 using System.Collections;
 using UnityEngine;
 
-public class FadeCanvasController : MonoBehaviour, IFadeService
+public class FadeCanvasController : ServiceMono<IFadeService>, IFadeService
 {
     [SerializeField] private CanvasGroup canvasGroup;
 
@@ -9,25 +9,13 @@ public class FadeCanvasController : MonoBehaviour, IFadeService
 
     public bool IsAvailable => true;
 
-    private void OnDestroy()
-    {
-        if (Services.TryGet(out IFadeService current) && ReferenceEquals(current, this))
-            Services.Register<IFadeService>(NullFadeService.Instance);
-    }
-
     private Coroutine fadeRoutine;
 
-    private void Awake()
+    protected override IFadeService NullService => NullFadeService.Instance;
+
+    protected override void OnRegistered()
     {
-        if (Services.TryGet(out IFadeService existing) && existing is FadeCanvasController other && other != null && other != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-
-        Services.Register<IFadeService>(this);
         if (transform.parent == null) DontDestroyOnLoad(gameObject);
-
         if (canvasGroup == null) canvasGroup = GetComponent<CanvasGroup>();
     }
 

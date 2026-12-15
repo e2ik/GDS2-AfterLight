@@ -49,6 +49,8 @@ public static class Services
         return value;
     }
 
+    public static T GetOrNull<T>() where T : class => Holder<T>.Value;
+
     public static bool TryGet<T>(out T service) where T : class
     {
         service = Holder<T>.Value;

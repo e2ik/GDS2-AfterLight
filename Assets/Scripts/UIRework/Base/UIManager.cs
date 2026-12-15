@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 namespace GameUI
 {
-    public class UIManager : MonoBehaviour, IUIService
+    public class UIManager : ServiceMono<IUIService>, IUIService
     {
         [SerializeField] private InputActionAsset actionAsset;
 
@@ -27,26 +27,9 @@ namespace GameUI
             }
         }
 
-        private static UIManager live;
-
-        private void Awake()
+        protected override void OnRegistered()
         {
-            if (live != null && live != this)
-            {
-                Destroy(gameObject);
-                return;
-            }
-            live = this;
-
-            Services.Register<IUIService>(this);
-
             InputRebindSaver.Load(actionAsset);
-        }
-
-        private void OnDestroy()
-        {
-            if (live == this) live = null;
-            Services.Unregister<IUIService>(this);
         }
 
         public bool IsTopmost(UIWindow window) => openWindows.Count > 0 && openWindows.Peek() == window;

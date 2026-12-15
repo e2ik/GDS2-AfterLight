@@ -4,7 +4,7 @@ using UnityEngine.Serialization;
 using UnityEngine.UI;
 using TMPro;
 
-public class ItemTooltip : MonoBehaviour, IItemTooltipService
+public class ItemTooltip : ServiceMono<IItemTooltipService>, IItemTooltipService
 {
     public bool IsActiveInHierarchy => gameObject.activeInHierarchy;
     public RectTransform RootRect => rectTransform;
@@ -64,19 +64,8 @@ public class ItemTooltip : MonoBehaviour, IItemTooltipService
 
     private static readonly Vector3[] cornerBuffer = new Vector3[4];
 
-    private static ItemTooltip live;
-
-    private void Awake()
+    protected override void OnRegistered()
     {
-        if (live != null && live != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-        live = this;
-
-        Services.Register<IItemTooltipService>(this);
-
         rectTransform = GetComponent<RectTransform>();
         parentCanvas = GetComponentInParent<Canvas>();
 
@@ -92,12 +81,6 @@ public class ItemTooltip : MonoBehaviour, IItemTooltipService
     {
         EnsureEnabled(quickEquipAction);
         EnsureEnabled(deleteAction);
-    }
-
-    private void OnDestroy()
-    {
-        if (live == this) live = null;
-        Services.Unregister<IItemTooltipService>(this);
     }
 
     private void Update()

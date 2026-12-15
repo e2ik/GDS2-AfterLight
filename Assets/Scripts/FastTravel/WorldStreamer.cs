@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-public class WorldStreamer : MonoBehaviour, IWorldStreamService
+public class WorldStreamer : ServiceMono<IWorldStreamService>, IWorldStreamService
 {
     public bool IsAligning { get; private set; } = false;
     private string currentLoadedStreamedScene;
@@ -36,19 +36,8 @@ public class WorldStreamer : MonoBehaviour, IWorldStreamService
 
     public event Action<Scene> OnSceneStreamed;
 
-    private static WorldStreamer live;
-
-    private void Awake()
+    protected override void OnRegistered()
     {
-        if (live != null && live != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-        live = this;
-
-        Services.Register<IWorldStreamService>(this);
-
         if (Application.platform != RuntimePlatform.WebGLPlayer)
         {
             DontDestroyOnLoad(gameObject);
@@ -65,12 +54,6 @@ public class WorldStreamer : MonoBehaviour, IWorldStreamService
     private void OnDisable()
     {
         SceneManager.sceneUnloaded -= HandleSceneUnloaded;
-    }
-
-    private void OnDestroy()
-    {
-        if (live == this) live = null;
-        Services.Unregister<IWorldStreamService>(this);
     }
 
     private void HandleSceneUnloaded(Scene scene)

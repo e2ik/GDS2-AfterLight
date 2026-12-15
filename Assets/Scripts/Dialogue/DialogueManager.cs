@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
-public class DialogueManager : MonoBehaviour, IDialogueService
+public class DialogueManager : ServiceMono<IDialogueService>, IDialogueService
 {
     [Header("UI References")]
     [SerializeField] private GameObject dialoguePanel;
@@ -101,22 +101,10 @@ public class DialogueManager : MonoBehaviour, IDialogueService
 
     public bool IsAvailable => true;
 
-    private void OnDestroy()
+    protected override IDialogueService NullService => NullDialogueService.Instance;
+
+    protected override void OnRegistered()
     {
-        if (Services.TryGet(out IDialogueService current) && ReferenceEquals(current, this))
-            Services.Register<IDialogueService>(NullDialogueService.Instance);
-    }
-
-    private void Awake()
-    {
-        if (Services.TryGet(out IDialogueService existing) && existing is DialogueManager other && other != null && other != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-
-        Services.Register<IDialogueService>(this);
-
         if (dialoguePanelRect == null && dialoguePanel != null)
         {
             dialoguePanelRect = dialoguePanel.GetComponent<RectTransform>();

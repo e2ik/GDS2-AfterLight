@@ -8,7 +8,7 @@ using UnityEngine.SceneManagement;
 using Tutorial;
 using Enemies;
 
-public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService, IGameFlowService
+public class GameManager : ServiceMono<IGameStateService, IGameConfigService, IGameFlowService>, IGameStateService, IGameConfigService, IGameFlowService
 {
     public static GameManager Instance { get; private set; }
 
@@ -140,20 +140,11 @@ public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService,
     internal void ClearPlayerEquipmentPublic() => ClearPlayerEquipment();
     internal ISaveService Save => GetSaveManager();
 
-    private void Awake()
+    protected override void OnRegistered()
     {
-        if (Instance != null && Instance != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-
         Instance = this;
         playerLifecycle = new PlayerLifecycle(this);
         sceneFlow = new SceneFlowController(this);
-        Services.Register<IGameStateService>(this);
-        Services.Register<IGameConfigService>(this);
-        Services.Register<IGameFlowService>(this);
         DontDestroyOnLoad(gameObject);
         SceneManager.sceneLoaded += HandleSceneLoaded;
 
@@ -340,15 +331,10 @@ public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService,
 
     public void DestroyPlayer() => playerLifecycle.DestroyInstance();
 
-    private void OnDestroy()
+    protected override void OnUnregistered()
     {
-        if (Instance == this)
-        {
-            SceneManager.sceneLoaded -= HandleSceneLoaded;
-            Services.Unregister<IGameStateService>();
-            Services.Unregister<IGameConfigService>();
-            Services.Unregister<IGameFlowService>();
-        }
+        if (Instance == this) Instance = null;
+        SceneManager.sceneLoaded -= HandleSceneLoaded;
     }
 
     private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)

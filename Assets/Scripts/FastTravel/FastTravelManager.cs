@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-public class FastTravelManager : MonoBehaviour, IFastTravelService
+public class FastTravelManager : ServiceMono<IFastTravelService>, IFastTravelService
 {
     [SerializeField] private float fadeDuration = 0.5f;
 
@@ -13,24 +13,9 @@ public class FastTravelManager : MonoBehaviour, IFastTravelService
     public bool IsTravelling { get; private set; }
     public event System.Action OnFastTravelComplete;
 
-    private static FastTravelManager live;
-
-    private void Awake()
+    protected override void OnRegistered()
     {
-        if (live != null && live != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
-        live = this;
         DontDestroyOnLoad(gameObject);
-        Services.Register<IFastTravelService>(this);
-    }
-
-    private void OnDestroy()
-    {
-        if (live == this) live = null;
-        Services.Unregister<IFastTravelService>(this);
     }
 
     public void SetLastInteractedNode(FastTravelNodeSO node)

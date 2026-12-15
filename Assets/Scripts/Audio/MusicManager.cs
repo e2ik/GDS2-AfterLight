@@ -7,7 +7,7 @@ using UnityEngine;
 using STOP_MODE = FMOD.Studio.STOP_MODE;
 
 
-public class MusicManager : MonoBehaviour, IMusicService
+public class MusicManager : ServiceMono<IMusicService>, IMusicService
 {
     [Serializable]
     public class AreaMusicEntry
@@ -61,15 +61,10 @@ public class MusicManager : MonoBehaviour, IMusicService
     private bool _holdMusic;
     private readonly Dictionary<string, string> _localParameterLabels = new Dictionary<string, string>();
 
-    private void Awake()
-    {
-        if (Services.TryGet(out IMusicService existing) && existing is MusicManager other && other != null && other != this)
-        {
-            Destroy(gameObject);
-            return;
-        }
+    protected override IMusicService NullService => NullMusicService.Instance;
 
-        Services.Register<IMusicService>(this);
+    protected override void OnRegistered()
+    {
         DontDestroyOnLoad(gameObject);
 
         CacheGlobalParameters();
@@ -88,12 +83,6 @@ public class MusicManager : MonoBehaviour, IMusicService
     }
 
     public bool IsAvailable => true;
-
-    private void OnDestroy()
-    {
-        if (Services.TryGet(out IMusicService current) && ReferenceEquals(current, this))
-            Services.Register<IMusicService>(NullMusicService.Instance);
-    }
 
     public static bool AudioUnlocked { get; private set; }
 

@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 using Tutorial;
 
-public class SaveManager : MonoBehaviour, ISaveService
+public class SaveManager : ServiceMono<ISaveService>, ISaveService
 {
 #if UNITY_WEBGL && !UNITY_EDITOR
     [DllImport("__Internal")]
@@ -24,16 +24,10 @@ public class SaveManager : MonoBehaviour, ISaveService
 
     public bool IsAvailable => true;
 
-    private void OnDestroy()
-    {
-        if (Services.TryGet(out ISaveService current) && ReferenceEquals(current, this))
-            Services.Register<ISaveService>(NullSaveService.Instance);
-    }
+    protected override ISaveService NullService => NullSaveService.Instance;
 
-    private void Awake()
+    protected override void OnRegistered()
     {
-        if (Services.TryGet(out ISaveService existing) && existing is SaveManager other && other != null && other != this) { Destroy(gameObject); return; }
-        Services.Register<ISaveService>(this);
         DontDestroyOnLoad(gameObject);
 
         if (HasSaveFile)
