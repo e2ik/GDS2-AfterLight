@@ -61,6 +61,7 @@ public class FastTravelManager : MonoBehaviour, IFastTravelService
         if(recordProgress)
             SetLastInteractedNode(node);
 
+        if (IsTravelling) StopAllCoroutines();
         IsTravelling = true;
         StartCoroutine(FastTravelRoutine(node, recordProgress));
     }
@@ -93,6 +94,8 @@ public class FastTravelManager : MonoBehaviour, IFastTravelService
 
     private IEnumerator FastTravelRoutine(FastTravelNodeSO destination, bool recordProgress)
     {
+        try
+        {
         if (Services.Get<IFadeService>().IsAvailable)
             yield return Services.Get<IFadeService>().FadeOut(fadeDuration);
 
@@ -188,8 +191,12 @@ public class FastTravelManager : MonoBehaviour, IFastTravelService
         if (Services.Get<IFadeService>().IsAvailable)
             yield return Services.Get<IFadeService>().FadeIn(fadeDuration);
 
-        IsTravelling = false;
         OnFastTravelComplete?.Invoke();
+        }
+        finally
+        {
+            IsTravelling = false;
+        }
     }
 
     public Transform FindAnchorTransform(string anchorID)
