@@ -116,36 +116,20 @@ public class CreditsScreen : MonoBehaviour
     public enum BeatUnit { Beat, Bar }
     public enum LineBeats { Fixed, FromLength }
 
-    private static readonly System.Diagnostics.Stopwatch BeatClock = System.Diagnostics.Stopwatch.StartNew();
-
-    private struct BeatEvent
-    {
-        public System.IntPtr instance;
-        public int beat;
-        public int beatsPerBar;
-        public float tempo;
-        public double stamp;
-    }
-
-    private static readonly Queue<BeatEvent> PendingBeats = new Queue<BeatEvent>();
-    private static readonly object BeatLock = new object();
-    private static readonly FMOD.Studio.EVENT_CALLBACK BeatCallback = OnBeatCallback;
-
-    private FMOD.Studio.EventInstance musicInstance;
-    private bool beatHooked;
-    private int beatCount;
-    private int beatInBar;
-    private float lastBeatTime = float.NegativeInfinity;
-    private float musicTempo;
-    private int musicBeatsPerBar = 4;
-    private float audioLatency;
-    private float chainedLineStart = -1f;
-
-    private float BeatLength => musicTempo > 0f ? 60f / musicTempo : 0f;
-    private bool BeatTiming => syncToBeat && typeToBeat && BeatActive && musicTempo > 0f;
-    private float nextHookAttempt;
     private bool beatSyncSuspended;
-    
+    private CreditsBeatSync Beats;
+
+    internal bool SyncToBeat => syncToBeat;
+    internal bool TypeToBeat => typeToBeat;
+    internal bool CompensateAudioLatency => compensateAudioLatency;
+    internal float BeatOffset => beatOffset;
+    internal float MaxBeatWait => maxBeatWait;
+    internal CreditsScreen.BeatUnit SyncUnit => syncUnit;
+    internal bool DebugBeats => debugBeats;
+    internal EventReference CreditsMusic => creditsMusic;
+    internal bool IsSkipping => skipping;
+    internal bool BeatSyncSuspended { get => beatSyncSuspended; set => beatSyncSuspended = value; }
+
     [SerializeField] private EventReference cardSound;
 
     private readonly List<GameObject> terminalLines = new List<GameObject>();
@@ -172,6 +156,7 @@ public class CreditsScreen : MonoBehaviour
 
     private void Awake()
     {
+        Beats = new CreditsBeatSync(this);
         ApplyScale();
         if (rootGroup != null) rootGroup.alpha = 0f;
         SetBackgroundsActive(false);
@@ -208,7 +193,7 @@ public class CreditsScreen : MonoBehaviour
     {
         ReleaseInput();
         ReleasePlayer();
-        UnhookMusic();
+        Beats.UnhookMusic();
     }
 
     private void OnValidate()
@@ -222,126 +207,6 @@ public class CreditsScreen : MonoBehaviour
 
         float value = snapScaleToWhole ? Mathf.Max(1f, Mathf.Round(scale)) : scale;
         rootGroup.transform.localScale = new Vector3(value, value, 1f);
-    }
-
-    [AOT.MonoPInvokeCallback(typeof(FMOD.Studio.EVENT_CALLBACK))]
-    private static FMOD.RESULT OnBeatCallback(FMOD.Studio.EVENT_CALLBACK_TYPE type, System.IntPtr instancePtr, System.IntPtr parameterPtr)
-    {
-        try
-        {
-            if (type == FMOD.Studio.EVENT_CALLBACK_TYPE.TIMELINE_BEAT)
-            {
-                var props = (FMOD.Studio.TIMELINE_BEAT_PROPERTIES)System.Runtime.InteropServices.Marshal.PtrToStructure(parameterPtr, typeof(FMOD.Studio.TIMELINE_BEAT_PROPERTIES));
-                BeatEvent evt = new BeatEvent { instance = instancePtr, beat = props.beat, beatsPerBar = props.timesignatureupper, tempo = props.tempo, stamp = BeatClock.Elapsed.TotalSeconds };
-                lock (BeatLock) PendingBeats.Enqueue(evt);
-            }
-        }
-        catch (System.Exception)
-        {
-        }
-
-        return FMOD.RESULT.OK;
-    }
-
-    private bool BeatActive => beatHooked && Time.unscaledTime - lastBeatTime < 3f;
-
-    private void TryHookMusic()
-    {
-        if (!syncToBeat || beatSyncSuspended || beatHooked || creditsMusic.IsNull || Time.unscaledTime < nextHookAttempt) return;
-        nextHookAttempt = Time.unscaledTime + 0.2f;
-
-        FMOD.Studio.EventDescription description;
-        try
-        {
-            description = RuntimeManager.GetEventDescription(creditsMusic);
-        }
-        catch (System.Exception)
-        {
-            return;
-        }
-
-        if (!description.isValid() || description.getInstanceList(out FMOD.Studio.EventInstance[] instances) != FMOD.RESULT.OK) return;
-
-        for (int i = instances.Length - 1; i >= 0; i--)
-        {
-            if (!instances[i].isValid() || instances[i].getPlaybackState(out FMOD.Studio.PLAYBACK_STATE state) != FMOD.RESULT.OK) continue;
-            if (state != FMOD.Studio.PLAYBACK_STATE.PLAYING && state != FMOD.Studio.PLAYBACK_STATE.STARTING) continue;
-
-            musicInstance = instances[i];
-            musicInstance.setCallback(BeatCallback, FMOD.Studio.EVENT_CALLBACK_TYPE.TIMELINE_BEAT);
-            beatHooked = true;
-            beatCount = 0;
-            beatInBar = 0;
-            audioLatency = compensateAudioLatency ? MeasureAudioLatency() : 0f;
-            if (debugBeats) Debug.Log("[Credits] Listening to credits music beats", this);
-            return;
-        }
-    }
-
-    private static float MeasureAudioLatency()
-    {
-        if (RuntimeManager.CoreSystem.getDSPBufferSize(out uint bufferLength, out int bufferCount) != FMOD.RESULT.OK) return 0f;
-        if (RuntimeManager.CoreSystem.getSoftwareFormat(out int sampleRate, out FMOD.SPEAKERMODE _, out int _) != FMOD.RESULT.OK || sampleRate <= 0) return 0f;
-        return (float)bufferLength * bufferCount / sampleRate;
-    }
-
-    private float NextBeatTime(float after, BeatUnit unit)
-    {
-        float length = BeatLength;
-        if (length <= 0f) return after;
-
-        int steps = Mathf.Max(0, Mathf.CeilToInt((after - lastBeatTime) / length - 0.001f));
-        if (unit == BeatUnit.Bar && musicBeatsPerBar > 0)
-        {
-            int position = (beatInBar - 1 + steps) % musicBeatsPerBar;
-            if (position != 0) steps += musicBeatsPerBar - position;
-        }
-
-        return lastBeatTime + steps * length;
-    }
-
-    private void UnhookMusic()
-    {
-        if (beatHooked && musicInstance.isValid()) musicInstance.setCallback(null, FMOD.Studio.EVENT_CALLBACK_TYPE.ALL);
-        musicInstance.clearHandle();
-        beatHooked = false;
-        lastBeatTime = float.NegativeInfinity;
-        lock (BeatLock) PendingBeats.Clear();
-    }
-
-    private void ProcessBeats()
-    {
-        while (true)
-        {
-            BeatEvent evt;
-            lock (BeatLock)
-            {
-                if (PendingBeats.Count == 0) return;
-                evt = PendingBeats.Dequeue();
-            }
-
-            if (!beatHooked || evt.instance != musicInstance.handle) continue;
-
-            beatCount++;
-            beatInBar = evt.beat;
-            if (evt.tempo > 0f) musicTempo = evt.tempo;
-            if (evt.beatsPerBar > 0) musicBeatsPerBar = evt.beatsPerBar;
-            float age = (float)(BeatClock.Elapsed.TotalSeconds - evt.stamp);
-            lastBeatTime = Time.unscaledTime - age + audioLatency + beatOffset;
-            if (debugBeats) Debug.Log($"[Credits] Beat {evt.beat}/{evt.beatsPerBar}", this);
-        }
-    }
-
-    private IEnumerator WaitForBeat()
-    {
-        chainedLineStart = -1f;
-        if (!syncToBeat || skipping || !BeatActive || musicTempo <= 0f) yield break;
-
-        float target = NextBeatTime(Time.unscaledTime, syncUnit);
-        if (target - Time.unscaledTime > maxBeatWait) yield break;
-
-        while (!skipping && Time.unscaledTime < target) yield return null;
-        chainedLineStart = target;
     }
 
     private IEnumerator WaitUntil(float time)
@@ -394,7 +259,7 @@ public class CreditsScreen : MonoBehaviour
         tapRequested = false;
         revealSection = false;
         beatSyncSuspended = false;
-        UnhookMusic();
+        Beats.UnhookMusic();
         ClearAll();
         AcquireInput();
         FreezePlayer();
@@ -416,7 +281,7 @@ public class CreditsScreen : MonoBehaviour
 
         if (fader.IsAvailable) yield return fader.FadeIn(screenFadeDuration);
 
-        yield return WaitForBeat();
+        yield return Beats.WaitForBeat();
         yield return FadeGroup(rootGroup, 1f, fadeInDuration);
 
         bool firstSection = true;
@@ -425,7 +290,7 @@ public class CreditsScreen : MonoBehaviour
             if (skipping) break;
             if (section == null) continue;
 
-            if (!firstSection) yield return WaitForBeat();
+            if (!firstSection) yield return Beats.WaitForBeat();
             firstSection = false;
 
             if (section.layout == CreditsData.Layout.Terminal)
@@ -445,16 +310,16 @@ public class CreditsScreen : MonoBehaviour
         if (!skipping && data.showStats && !fromTitle)
         {
             yield return HideTerminal();
-            yield return WaitForBeat();
+            yield return Beats.WaitForBeat();
             yield return PlayCardSection(data.statsHeading, BuildStatsLines(), data.statsHoldTime, holdStatsUntilSkip && !playEpilogue);
         }
 
         if (!skipping && playEpilogue)
         {
-            yield return WaitForBeat();
+            yield return Beats.WaitForBeat();
 
             beatSyncSuspended = true;
-            UnhookMusic();
+            Beats.UnhookMusic();
             Services.Get<IMusicService>().StopMusic();
             float fade = Services.Get<IMusicService>().StopFadeDuration;
             yield return WaitUntil(Time.unscaledTime + fade);
@@ -475,9 +340,9 @@ public class CreditsScreen : MonoBehaviour
         }
 
         if (promptRoot != null) promptRoot.SetActive(false);
-        yield return WaitForBeat();
+        yield return Beats.WaitForBeat();
         yield return FadeGroup(rootGroup, 0f, fadeOutDuration);
-        UnhookMusic();
+        Beats.UnhookMusic();
 
         bool inGame = Services.TryGet(out IGameStateService gameState) && gameState.CurrentState == GameManager.GameState.Game;
         bool standalone = SceneManager.sceneCount <= 1 && Services.TryGet<IGameStateService>(out _);
@@ -528,7 +393,7 @@ public class CreditsScreen : MonoBehaviour
 
         TMP_Text heading = AddTerminalLine(headingPrefab, headingPrefix + section.heading);
         yield return TypeLine(heading);
-        if (!revealSection && !BeatTiming) yield return WaitOrTap(linePause, true);
+        if (!revealSection && !Beats.BeatTiming) yield return WaitOrTap(linePause, true);
 
         foreach (CreditsData.Line line in section.lines)
         {
@@ -545,14 +410,14 @@ public class CreditsScreen : MonoBehaviour
             if (line.style == CreditsData.LineStyle.Images) continue;
 
             TMP_Text prefab = line.style == CreditsData.LineStyle.SmallPrint && smallPrintPrefab != null ? smallPrintPrefab : linePrefab;
-            if (BeatTiming && !revealSection && chainedLineStart > 0f) yield return WaitUntil(chainedLineStart);
+            if (Beats.BeatTiming && !revealSection && Beats.ChainedLineStart > 0f) yield return WaitUntil(Beats.ChainedLineStart);
             TMP_Text text = AddTerminalLine(prefab, linePrefix + FormatTerminalLine(line));
             yield return TypeLine(text);
-            if (!revealSection && !BeatTiming) yield return WaitOrTap(linePause, true);
+            if (!revealSection && !Beats.BeatTiming) yield return WaitOrTap(linePause, true);
         }
 
         if (revealSection) tapRequested = false;
-        chainedLineStart = -1f;
+        Beats.ChainedLineStart = -1f;
         if (section.holdTime > 0f) yield return WaitOrTap(section.holdTime);
     }
 
@@ -588,7 +453,7 @@ public class CreditsScreen : MonoBehaviour
 
         if (waitForSkipPress) yield return WaitForSkipPress();
         else yield return WaitOrTap(holdTime);
-        yield return WaitForBeat();
+        yield return Beats.WaitForBeat();
         yield return FadeGroup(cardGroup, 0f, cardFadeOutDuration);
         ClearCard();
     }
@@ -606,19 +471,19 @@ public class CreditsScreen : MonoBehaviour
 
         PlaceCursor(text, 0);
 
-        bool onBeat = BeatTiming && total > 0 && !revealSection;
+        bool onBeat = Beats.BeatTiming && total > 0 && !revealSection;
         float startTime = Time.unscaledTime;
         float duration = 0f;
 
         if (onBeat)
         {
-            startTime = chainedLineStart > 0f && chainedLineStart >= Time.unscaledTime - BeatLength * 0.5f
-                ? chainedLineStart
-                : NextBeatTime(Time.unscaledTime, BeatUnit.Beat);
-            duration = LineBeatCount(total) * BeatLength;
+            startTime = Beats.ChainedLineStart > 0f && Beats.ChainedLineStart >= Time.unscaledTime - Beats.BeatLength * 0.5f
+                ? Beats.ChainedLineStart
+                : Beats.NextBeatTime(Time.unscaledTime, BeatUnit.Beat);
+            duration = LineBeatCount(total) * Beats.BeatLength;
 
             yield return WaitUntil(startTime);
-            chainedLineStart = startTime + duration + lineGapBeats * BeatLength;
+            Beats.ChainedLineStart = startTime + duration + lineGapBeats * Beats.BeatLength;
         }
 
         while (shown < total)
@@ -658,7 +523,7 @@ public class CreditsScreen : MonoBehaviour
             else yield return PulseLine(text);
         }
 
-        if (revealSection) chainedLineStart = -1f;
+        if (revealSection) Beats.ChainedLineStart = -1f;
     }
 
     private int LineBeatCount(int characters)
@@ -666,7 +531,7 @@ public class CreditsScreen : MonoBehaviour
         if (lineBeats == LineBeats.Fixed) return beatsPerLine;
 
         float naturalSeconds = characters / Mathf.Max(1f, charsPerSecond);
-        int beats = Mathf.RoundToInt(naturalSeconds / Mathf.Max(0.01f, BeatLength));
+        int beats = Mathf.RoundToInt(naturalSeconds / Mathf.Max(0.01f, Beats.BeatLength));
         return Mathf.Clamp(beats, 1, maxBeatsPerLine);
     }
 
@@ -865,8 +730,8 @@ public class CreditsScreen : MonoBehaviour
     {
         if (playRoutine == null) return;
 
-        TryHookMusic();
-        ProcessBeats();
+        Beats.TryHookMusic();
+        Beats.ProcessBeats();
 
         bool holding = skipAction != null && skipAction.action != null && skipAction.action.IsPressed();
         if (!skipping && skipAction != null && skipAction.action != null && skipAction.action.WasPressedThisFrame()) tapRequested = true;

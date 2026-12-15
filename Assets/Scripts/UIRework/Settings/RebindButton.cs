@@ -8,7 +8,7 @@ using static UnityEngine.InputSystem.InputActionRebindingExtensions;
 
 namespace GameUI
 {
-    public class RebindButton : MonoBehaviour
+    public class RebindButton : DeviceListener
     {
         public enum RebindDevice { Keyboard, Gamepad }
 
@@ -56,18 +56,15 @@ namespace GameUI
         private void OnEnable()
         {
             if (!activeButtons.Contains(this)) activeButtons.Add(this);
-            if (Services.TryGet(out EventBus bus)) bus.Subscribe<DeviceChanged>(HandleDeviceChanged);
-            RefreshDisplay();
         }
 
         private void OnDisable()
         {
             activeButtons.Remove(this);
-            if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<DeviceChanged>(HandleDeviceChanged);
             rebindingOperation?.Cancel();
         }
 
-        private void HandleDeviceChanged(DeviceChanged evt) => RefreshDisplay();
+        protected override void Apply() => RefreshDisplay();
 
         public void Initialize(InputActionReference action, int newBindingIndex, string label, CanvasGroup sharedWaitingPrompt, RebindDevice rebindDevice)
         {

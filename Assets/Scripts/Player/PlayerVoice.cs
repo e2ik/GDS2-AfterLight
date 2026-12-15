@@ -5,7 +5,8 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Utilities;
 using Random = UnityEngine.Random;
 
-public class PlayerBarks : MonoBehaviour
+// All player voice lines: loot, idle and hit barks in one component.
+public class PlayerVoice : MonoBehaviour
 {
     [Serializable]
     public class BarkLine
@@ -22,8 +23,8 @@ public class PlayerBarks : MonoBehaviour
         }
     }
 
+    [Header("Shared")]
     [SerializeField] private Transform target;
-    [SerializeField, Min(0f)] private float duration = 2f;
     [SerializeField] private bool skipDuringTutorials = true;
     [SerializeField] private bool skipDuringDialogue = true;
 
@@ -31,6 +32,7 @@ public class PlayerBarks : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float epicChance = 0.75f;
     [SerializeField, Range(0f, 1f)] private float legendaryChance = 0.9f;
     [SerializeField, Min(0f)] private float lootCooldown = 4f;
+    [SerializeField, Min(0f)] private float lootDuration = 2f;
     [SerializeField] private BarkLine[] epicLines =
     {
         new BarkLine("Ooo... <color=#FFD54A>shiny</color>."),
@@ -59,6 +61,7 @@ public class PlayerBarks : MonoBehaviour
     [SerializeField, Min(1f)] private float idleRepeatInterval = 30f;
     [SerializeField, Range(0f, 1f)] private float idleChance = 0.85f;
     [SerializeField, Min(0f)] private float idleMoveThreshold = 0.1f;
+    [SerializeField, Min(0f)] private float idleDuration = 2f;
     [SerializeField] private BarkLine[] idleLines =
     {
         new BarkLine("Player? You there?"),
@@ -75,12 +78,21 @@ public class PlayerBarks : MonoBehaviour
         new BarkLine("Still here. Still waiting.")
     };
 
+    [Header("Hit")]
+    [SerializeField] private string[] hitLines = { "Ouch!", "Ow!", "Argh!" };
+    [SerializeField, Range(0f, 1f)] private float hitChance = 0.5f;
+    [SerializeField, Min(0f)] private float hitCooldown = 6f;
+    [SerializeField, Min(0f)] private float hitDuration = 1.5f;
+    [SerializeField] private DialogueEffect hitEffect = DialogueEffect.Default;
+
     private float nextLootTime;
     private float lastActivityTime;
     private float nextIdleTime;
+    private float nextHitTime;
     private IDisposable anyButtonSubscription;
     private Rigidbody2D body;
     private BarkLine lastLine;
+    private int lastHitLineIndex = -1;
 
     private void Awake()
     {
@@ -90,14 +102,22 @@ public class PlayerBarks : MonoBehaviour
 
     private void OnEnable()
     {
-        if (Services.TryGet(out EventBus bus)) bus.Subscribe<ItemCollected>(HandleItemCollected);
+        if (Services.TryGet(out EventBus bus))
+        {
+            bus.Subscribe<ItemCollected>(HandleItemCollected);
+            bus.Subscribe<TutorialRaised>(HandleTutorialRaised);
+        }
         anyButtonSubscription = InputSystem.onAnyButtonPress.Call(_ => MarkActive());
         MarkActive();
     }
 
     private void OnDisable()
     {
-        if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<ItemCollected>(HandleItemCollected);
+        if (Services.TryGet(out EventBus bus))
+        {
+            bus.Unsubscribe<ItemCollected>(HandleItemCollected);
+            bus.Unsubscribe<TutorialRaised>(HandleTutorialRaised);
+        }
         anyButtonSubscription?.Dispose();
         anyButtonSubscription = null;
     }
@@ -118,7 +138,7 @@ public class PlayerBarks : MonoBehaviour
         nextIdleTime = Time.unscaledTime + idleRepeatInterval;
         if (!CanBark() || Random.value >= idleChance) return;
 
-        Say(PickLine(idleLines));
+        Say(PickLine(idleLines), idleDuration);
     }
 
     private void HandleItemCollected(ItemCollected evt)
@@ -135,7 +155,20 @@ public class PlayerBarks : MonoBehaviour
 
         nextLootTime = Time.time + lootCooldown;
         MarkActive();
-        Say(line);
+        Say(line, lootDuration);
+    }
+
+    private void HandleTutorialRaised(TutorialRaised evt)
+    {
+        if (evt.Key != TutorialEvents.PlayerHit) return;
+        if (hitLines == null || hitLines.Length == 0) return;
+        if (Time.time < nextHitTime) return;
+        if (skipDuringTutorials && TutorialDirector.Instance != null && TutorialDirector.Instance.IsRunningSequence) return;
+        if (TutorialSpeechBubblePool.Instance == null) return;
+        if (Random.value >= hitChance) return;
+
+        nextHitTime = Time.time + hitCooldown;
+        TutorialSpeechBubblePool.Instance.Show(PickHitLine(), target, hitDuration, hitEffect);
     }
 
     private bool CanBark()
@@ -146,7 +179,7 @@ public class PlayerBarks : MonoBehaviour
         return true;
     }
 
-    private void Say(BarkLine line)
+    private void Say(BarkLine line, float duration)
     {
         if (line == null || string.IsNullOrEmpty(line.text)) return;
         TutorialSpeechBubblePool.Instance.Show(line.text, target, duration, line.effect);
@@ -166,5 +199,22 @@ public class PlayerBarks : MonoBehaviour
 
         lastLine = picked;
         return picked;
+    }
+
+    private string PickHitLine()
+    {
+        if (hitLines.Length == 1) return hitLines[0];
+
+        int index;
+        if (lastHitLineIndex < 0 || lastHitLineIndex >= hitLines.Length)
+            index = Random.Range(0, hitLines.Length);
+        else
+        {
+            index = Random.Range(0, hitLines.Length - 1);
+            if (index >= lastHitLineIndex) index++;
+        }
+
+        lastHitLineIndex = index;
+        return hitLines[index];
     }
 }

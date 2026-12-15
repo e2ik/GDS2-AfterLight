@@ -43,23 +43,13 @@ public class PlayerStatsDisplay : MonoBehaviour
     private void OnEnable()
     {
         BindStats();
-        StartCoroutine(RebindAfterServiceSwap());
+        ServiceRebind.Start(this, () => Services.TryGet(out ICharacterStats cs) && cs.Stats != null ? cs.Stats : null, () => playerStats == null && isActiveAndEnabled, _ => BindStats());
     }
 
     private void OnDisable() => UnbindEvents();
 
     private void OnDestroy() => UnbindEvents();
 
-    private IEnumerator RebindAfterServiceSwap()
-    {
-        for (int i = 0; i < 40; i++)
-        {
-            yield return new WaitForSecondsRealtime(0.25f);
-            BindStats();
-            if (playerStats != null)
-                yield break;
-        }
-    }
 
     private void BindStats()
     {

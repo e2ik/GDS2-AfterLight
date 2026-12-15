@@ -216,7 +216,7 @@ public class WorldItem : MonoBehaviour
         if (fixedRarity.HasValue)
         {
             RarityLineRoller counter = RarityLineRoller.Fixed(fixedRarity.Value);
-            RollDefinition(counter);
+            itemDefinition.Roll(counter);
             int anchor = UnityEngine.Random.Range(0, Mathf.Max(1, counter.Lines.Count));
             roller = RarityLineRoller.Anchored(fixedRarity.Value, anchor, FixedRarityTiersBelow);
         }
@@ -225,7 +225,7 @@ public class WorldItem : MonoBehaviour
             roller = new RarityLineRoller(odds);
         }
 
-        rolledInstance = RollDefinition(roller);
+        rolledInstance = itemDefinition.Roll(roller);
 
         rarity = roller.Final;
         hasRarity = true;
@@ -233,17 +233,6 @@ public class WorldItem : MonoBehaviour
     }
 
     private const int FixedRarityTiersBelow = 2;
-
-    private object RollDefinition(RarityLineRoller roller)
-    {
-        return itemDefinition switch
-        {
-            WeaponDefinition weaponDef => weaponDef.Roll(roller),
-            GearDefinition gearDef => gearDef.Roll(roller),
-            SecondaryGemBehaviourDefinition gemDef => gemDef.Roll(roller),
-            _ => null
-        };
-    }
 
     private T GetRolledInstance<T>() where T : class
     {
@@ -486,138 +475,63 @@ public class WorldItem : MonoBehaviour
             case SecondaryGemBehaviourDefinition secondaryDef:
                 {
                     SecondaryGemInstance gemLoot = GetRolledInstance<SecondaryGemInstance>();
-                    ERarity secondaryRarity = gemLoot.Rarity;
                     SecondaryGemInstance previouslyEquippedGem = !player.Equipment.IsSecondaryGemSlotEmpty() ? player.Equipment.SecondaryGem : null;
-
-                    if (!player.Inventory.AddItemToInventory(gemLoot))
-                    {
-                        pickedUp = false;
-                        ShowInventoryFullMessage(secondaryDef);
-                        break;
-                    }
-                    AudioManager.PlaySFX(gemLoot.pickupSound, transform.position);
-                    if (player.Equipment.IsSecondaryGemSlotEmpty())
-                        player.Equipment.EquipSecondaryGem(gemLoot);
-
-                    LootPickupDisplay.Instance?.AddPickup(
-                        secondaryDef.UISprite, secondaryDef.UIName, secondaryRarity,
+                    pickedUp = Collect(player, gemLoot,
+                        () => player.Inventory.AddItemToInventory(gemLoot),
+                        gemLoot.Rarity,
                         ItemTooltipTextBuilder.BuildSecondaryGemTooltip(gemLoot, previouslyEquippedGem),
-                        gemLoot);
-
+                        () => { if (player.Equipment.IsSecondaryGemSlotEmpty()) player.Equipment.EquipSecondaryGem(gemLoot); });
                     break;
                 }
 
             case PrimaryGemBehaviourDefinition primaryDef:
                 {
                     PrimaryGemInstance primaryLoot = primaryDef.CreateInstance();
-
-                    if (!player.Inventory.AddItemToInventory(primaryLoot))
-                    {
-                        pickedUp = false;
-                        ShowInventoryFullMessage(primaryDef);
-                        break;
-                    }
-
-                    AudioManager.PlaySFX(primaryPickupEvent, transform.position);
-
-                    if (player.Equipment.IsSpecialAttackSlotEmpty())
-                        player.Equipment.EquipSpecialAttack(primaryDef);
-
-                    LootPickupDisplay.Instance?.AddPickup(
-                        primaryDef.UISprite, primaryDef.UIName, null,
+                    pickedUp = Collect(player, primaryLoot,
+                        () => player.Inventory.AddItemToInventory(primaryLoot),
+                        null,
                         ItemTooltipTextBuilder.BuildPrimaryGemTooltip(primaryDef),
-                        primaryLoot);
-
+                        () => { if (player.Equipment.IsSpecialAttackSlotEmpty()) player.Equipment.EquipSpecialAttack(primaryDef); });
                     break;
                 }
 
             case WeaponDefinition weaponDef:
                 {
                     WeaponInstance weaponLoot = GetRolledInstance<WeaponInstance>();
-                    ERarity weaponRarity = weaponLoot.Rarity;
                     WeaponInstance previouslyEquippedWeapon = player.Equipment.EquippedWeapon;
-
-                    if (!player.Inventory.AddItemToInventory(weaponLoot))
-                    {
-                        pickedUp = false;
-                        ShowInventoryFullMessage(weaponDef);
-                        break;
-                    }
-                    AudioManager.PlaySFX(weaponLoot.pickupSound, transform.position);
-
-                    if (player.Equipment.IsWeaponSlotEmpty())
-                        player.Equipment.EquipWeapon(weaponLoot);
-
-                    LootPickupDisplay.Instance?.AddPickup(
-                        weaponDef.UISprite, weaponDef.UIName, weaponRarity,
+                    pickedUp = Collect(player, weaponLoot,
+                        () => player.Inventory.AddItemToInventory(weaponLoot),
+                        weaponLoot.Rarity,
                         ItemTooltipTextBuilder.BuildWeaponTooltip(weaponLoot, previouslyEquippedWeapon),
-                        weaponLoot);
-
+                        () => { if (player.Equipment.IsWeaponSlotEmpty()) player.Equipment.EquipWeapon(weaponLoot); });
                     break;
                 }
 
             case GearDefinition gearDef:
                 {
                     GearInstance gearLoot = GetRolledInstance<GearInstance>();
-                    ERarity gearRarity = gearLoot.Rarity;
                     GearInstance previouslyEquippedGear = player.Equipment.GetEquippedGear(gearDef.Slot);
-
-                    if (!player.Inventory.AddItemToInventory(gearLoot))
-                    {
-                        pickedUp = false;
-                        ShowInventoryFullMessage(gearDef);
-                        break;
-                    }
-                    AudioManager.PlaySFX(gearLoot.pickupSound, transform.position);
-
-                    if (player.Equipment.IsGearSlotEmpty(gearDef.Slot))
-                        player.Equipment.EquipGear(gearDef.Slot, gearLoot);
-
-                    LootPickupDisplay.Instance?.AddPickup(
-                        gearDef.UISprite, gearDef.UIName, gearRarity,
+                    pickedUp = Collect(player, gearLoot,
+                        () => player.Inventory.AddItemToInventory(gearLoot),
+                        gearLoot.Rarity,
                         ItemTooltipTextBuilder.BuildGearTooltip(gearLoot, gearDef.Slot.ToString(), previouslyEquippedGear),
-                        gearLoot);
-
+                        () => { if (player.Equipment.IsGearSlotEmpty(gearDef.Slot)) player.Equipment.EquipGear(gearDef.Slot, gearLoot); });
                     break;
                 }
 
             case KeyDefinition keyDef:
                 {
                     KeyInstance keyLoot = keyDef.CreateInstance();
-
-                    if (!player.Inventory.AddItemToInventory(keyLoot))
-                    {
-                        pickedUp = false;
-                        ShowInventoryFullMessage(keyDef);
-                        break;
-                    }
-                    AudioManager.PlaySFX(keyLoot.pickupSound, transform.position);
-
-                    LootPickupDisplay.Instance?.AddPickup(
-                        keyDef.UISprite, keyDef.UIName, null,
-                        keyDef.Description,
-                        keyLoot);
-
+                    pickedUp = Collect(player, keyLoot,
+                        () => player.Inventory.AddItemToInventory(keyLoot), null, keyDef.Description, null);
                     break;
                 }
 
             case LoreItemDefinition loreDef:
                 {
                     LoreItemInstance loreLoot = loreDef.CreateInstance();
-
-                    if (!player.Inventory.AddItemToInventory(loreLoot))
-                    {
-                        pickedUp = false;
-                        ShowInventoryFullMessage(loreDef);
-                        break;
-                    }
-                    AudioManager.PlaySFX(loreLoot.pickupSound, transform.position);
-
-                    LootPickupDisplay.Instance?.AddPickup(
-                        loreDef.UISprite, loreDef.UIName, null,
-                        loreDef.Description,
-                        loreLoot);
-
+                    pickedUp = Collect(player, loreLoot,
+                        () => player.Inventory.AddItemToInventory(loreLoot), null, loreDef.Description, null);
                     break;
                 }
 
@@ -637,6 +551,37 @@ public class WorldItem : MonoBehaviour
         {
             hasBeenPickedUp = false;
         }
+    }
+
+    private bool Collect(Player player, object loot, Func<bool> addToInventory, ERarity? rarity, string tooltip, Action autoEquip)
+    {
+        if (!addToInventory())
+        {
+            ShowInventoryFullMessage(itemDefinition);
+            return false;
+        }
+
+        AudioManager.PlaySFX(GetPickupSound(loot), transform.position);
+        autoEquip?.Invoke();
+
+        LootPickupDisplay.Instance?.AddPickup(
+            itemDefinition.UISprite, itemDefinition.UIName, rarity, tooltip, loot);
+
+        return true;
+    }
+
+    private EventReference GetPickupSound(object loot)
+    {
+        if (itemDefinition is PrimaryGemBehaviourDefinition) return primaryPickupEvent;
+        return loot switch
+        {
+            GearInstance g => g.pickupSound,
+            WeaponInstance w => w.pickupSound,
+            SecondaryGemInstance s => s.pickupSound,
+            KeyInstance k => k.pickupSound,
+            LoreItemInstance l => l.pickupSound,
+            _ => default
+        };
     }
 
     private void RaisePickupTutorialEvents()

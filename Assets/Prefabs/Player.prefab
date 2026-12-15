@@ -342,27 +342,6 @@ MonoBehaviour:
   m_DefaultActionMap: 
   m_SplitScreenIndex: -1
   m_Camera: {fileID: 0}
---- !u!114 &7617347761851408306
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6310612592100663882}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 189154f24ae1ab54a8c1cc7e37c03666, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerHeals
-  max: 3
-  healAmount: 70
-  healSound:
-    Guid:
-      Data1: -1667255183
-      Data2: 1250584896
-      Data3: -1208214129
-      Data4: 1472509125
-    Path: event:/CombatSFXEvents/Player Heal Event
 --- !u!114 &2301400823228123696
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -476,6 +455,15 @@ MonoBehaviour:
       Data4: -1604961005
     Path: event:/PlayerMovementSFX Events/Dash
   fadeDuration: 0.2
+  healMaxCharges: 3
+  healAmount: 70
+  healSound:
+    Guid:
+      Data1: -1667255183
+      Data2: 1250584896
+      Data3: -1208214129
+      Data4: 1472509125
+    Path: event:/CombatSFXEvents/Player Heal Event
 --- !u!114 &3547647608137716798
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -618,6 +606,33 @@ MonoBehaviour:
   defaultHurtClip: {fileID: 7400000, guid: 26d803efe6f1d7c459f7cb954f68e965, type: 2}
   holdHurtInAir: 1
   minHurtHoldTime: 0.3
+  plungeHitHoldTime: 0.25
+  bounceAfterHoldTime: 0.15
+  plungeStateName: p_plunge
+  debugPlungeHold: 0
+  airParryState: p_airparry
+  groundParryState: p_parry
+  forceAttackStateOnStart: 1
+  groundAttackStates:
+  - p_attack
+  - p_combo1
+  - p_combo2
+  airAttackStates:
+  - p_airattack
+  syncHeldAnimToTicks: 1
+  heldSkillMaxAnimSpeed: 1.75
+--- !u!114 &6264206310521610965
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6310612592100663882}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 993fa47a81de41818513a02a8c5e0ac0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerVisualFx
   wallSlideParticleSystem: {fileID: 8438840527263229074}
   wallSlideExtraParticleSystems:
   - {fileID: 6263486156134207216}
@@ -628,23 +643,9 @@ MonoBehaviour:
   chargeGlowStart: 2
   chargeGlowEnd: 4
   plungeLandEffect: JumpDust
-  plungeHitHoldTime: 0.25
-  bounceAfterHoldTime: 0.15
-  plungeStateName: p_plunge
-  debugPlungeHold: 0
   healingParticleSystem: {fileID: 7597425522677704758}
   healingEffectDuration: 1.5
   ignoreRespawnRefill: 1
-  airParryState: p_airparry
-  groundParryState: p_parry
-  hitFlash: {fileID: -6613351761212177417}
-  forceAttackStateOnStart: 1
-  groundAttackStates:
-  - p_attack
-  - p_combo1
-  - p_combo2
-  airAttackStates:
-  - p_airattack
   attackGlowOutline: {fileID: 340676937458263144}
   comboGlows:
   - enabled: 1
@@ -684,8 +685,7 @@ MonoBehaviour:
   chargeGlowRamps: 1
   chargeGlowFullIntensity: 4
   heldSkillUsesChargeColor: 1
-  syncHeldAnimToTicks: 1
-  heldSkillMaxAnimSpeed: 1.75
+  hitFlash: {fileID: -6613351761212177417}
   hitFlashColor: {r: 1.6055588, g: 0.2408338, b: 0.2408338, a: 1}
   parryFlashColor: {r: 1.0592738, g: 0.72388476, b: 0, a: 1}
   healFlashColor: {r: 0, g: 1.1353015, b: 0.06982221, a: 1}
@@ -830,29 +830,6 @@ MonoBehaviour:
       Data4: 638876661
     Path: event:/Interface Events/General Equip Event
   equippedGearDebug: []
---- !u!114 &1374188543498749964
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6310612592100663882}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c7f610c70393db04d817953d3e9c70fa, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerHitBarks
-  lines:
-  - Ouch!
-  - Ow!
-  - Argh!
-  - F@#$!
-  chance: 0.5
-  cooldown: 6
-  duration: 1.5
-  effect: 1
-  skipDuringTutorials: 1
-  target: {fileID: 0}
 --- !u!114 &4056446563424932215
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1147,87 +1124,6 @@ MonoBehaviour:
   minimumLight: 0
   maxBrightness: 0.5
   colorSmoothing: 12
---- !u!114 &6750060450711556842
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6310612592100663882}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f8743920614f9444db0a67be8089b533, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerBarks
-  target: {fileID: 0}
-  duration: 2
-  skipDuringTutorials: 1
-  skipDuringDialogue: 1
-  epicChance: 0.75
-  legendaryChance: 0.9
-  lootCooldown: 4
-  epicLines:
-  - text: Ooo... shiny.
-    effect: 0
-  - text: Ooh, sparkly...
-    effect: 0
-  - text: Mine now.
-    effect: 0
-  - text: Yoink!
-    effect: 0
-  - text: <i>Very</i> nice.
-    effect: 0
-  - text: Come to me...
-    effect: 0
-  - text: Is it... glowing?
-    effect: 0
-  - text: Now THAT'S loot!
-    effect: 1
-  legendaryLines:
-  - text: <b>LEGENDARY?!</b>
-    effect: 1
-  - text: Oh. Oh my.
-    effect: 2
-  - text: Wait... is that...?
-    effect: 2
-  - text: It's beautiful...
-    effect: 2
-  - text: Okay. I'm keeping this.
-    effect: 1
-  - text: Hands are shaking.
-    effect: 2
-  - text: <size=120%>JACKPOT!</size>
-    effect: 1
-  idleBarksEnabled: 1
-  idleDelay: 20
-  idleRepeatInterval: 30
-  idleChance: 0.85
-  idleMoveThreshold: 0.1
-  idleLines:
-  - text: Player? You there?
-    effect: 0
-  - text: Hello? Anyone?
-    effect: 0
-  - text: I'll just... wait here.
-    effect: 0
-  - text: Did you forget me?
-    effect: 0
-  - text: Snack break?
-    effect: 0
-  - text: <i>*taps foot*</i>
-    effect: 0
-  - text: Controller died?
-    effect: 0
-  - text: Blink twice if you're okay.
-    effect: 0
-  - text: I can hear you breathing.
-    effect: 2
-  - text: HELLO?!
-    effect: 1
-  - text: The tower won't climb itself.
-    effect: 0
-  - text: Still here. Still waiting.
-    effect: 0
 --- !u!1 &8844592283841214288
 GameObject:
   m_ObjectHideFlags: 0
@@ -1646,3 +1542,95 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 8488492540890644507, guid: cd85befe398ce8f4fa7f9b6457c31ddf, type: 3}
   m_PrefabInstance: {fileID: 5963926240879078738}
   m_PrefabAsset: {fileID: 0}
+
+--- !u!114 &6750060450711556842
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6310612592100663882}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 27f30f19fe8e41538b224b6329f0ccb2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerVoice
+  target: {fileID: 0}
+  skipDuringTutorials: 1
+  skipDuringDialogue: 1
+  epicChance: 0.75
+  legendaryChance: 0.9
+  lootCooldown: 4
+  lootDuration: 2
+  epicLines:
+  - text: Ooo... shiny.
+    effect: 0
+  - text: Ooh, sparkly...
+    effect: 0
+  - text: Mine now.
+    effect: 0
+  - text: Yoink!
+    effect: 0
+  - text: <i>Very</i> nice.
+    effect: 0
+  - text: Come to me...
+    effect: 0
+  - text: Is it... glowing?
+    effect: 0
+  - text: Now THAT'S loot!
+    effect: 1
+  legendaryLines:
+  - text: <b>LEGENDARY?!</b>
+    effect: 1
+  - text: Oh. Oh my.
+    effect: 2
+  - text: Wait... is that...?
+    effect: 2
+  - text: It's beautiful...
+    effect: 2
+  - text: Okay. I'm keeping this.
+    effect: 1
+  - text: Hands are shaking.
+    effect: 2
+  - text: <size=120%>JACKPOT!</size>
+    effect: 1
+  idleBarksEnabled: 1
+  idleDelay: 20
+  idleRepeatInterval: 30
+  idleChance: 0.85
+  idleMoveThreshold: 0.1
+  idleDuration: 2
+  idleLines:
+  - text: Player? You there?
+    effect: 0
+  - text: Hello? Anyone?
+    effect: 0
+  - text: I'll just... wait here.
+    effect: 0
+  - text: Did you forget me?
+    effect: 0
+  - text: Snack break?
+    effect: 0
+  - text: <i>*taps foot*</i>
+    effect: 0
+  - text: Controller died?
+    effect: 0
+  - text: Blink twice if you're okay.
+    effect: 0
+  - text: I can hear you breathing.
+    effect: 2
+  - text: HELLO?!
+    effect: 1
+  - text: The tower won't climb itself.
+    effect: 0
+  - text: Still here. Still waiting.
+    effect: 0
+  hitLines:
+  - Ouch!
+  - Ow!
+  - Argh!
+  - F@#$!
+  hitChance: 0.5
+  hitCooldown: 6
+  hitDuration: 1.5
+  hitEffect: 1

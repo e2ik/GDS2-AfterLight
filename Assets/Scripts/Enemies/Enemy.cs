@@ -42,23 +42,15 @@ namespace Enemies
         [Header("Overlap Sorting")]
         [SerializeField] private bool raiseSortingWhenOverlapping = true;
         [SerializeField] private float overlapPadding = 0f;
-        private SortingGroup sortingGroup;
-        private int baseSortingOrder;
 
         [Header("Attack Cap")]
         [SerializeField] private bool ignoreAttackCap = false;
         [SerializeField, Min(0.1f)] private float attackSlotReserveTimeout = 1f;
-        private bool holdsAttackSlot;
-        private float attackSlotTakenTime;
-        private bool extraSlotApproved;
-        private float nextExtraSlotRollTime;
 
         [Header("Attack Queue")]
         [SerializeField] private bool queueAttackers = false;
         [SerializeField, Min(0f)] private float queueSpacing = 1.5f;
         [SerializeField, Min(0f)] private float queueYieldTime = 1.5f;
-        private float queueYieldUntil;
-        private bool waitingInQueue;
 
         [Header("Movement Hitbox")]
         [SerializeField] private int moveHitDamage = 10;
@@ -147,6 +139,29 @@ namespace Enemies
         public bool IsBoss => Context != null && Context.BossBounds != null;
         public int Phase => Context != null ? Context.Phase : 1;
 
+        public EnemyAttackScheduler Scheduler { get; private set; }
+        public EnemyOverlapSorter OverlapSorter { get; private set; }
+
+        internal Animator Animator => animator;
+        internal Rigidbody2D Rb2D => rb2D;
+        internal BehaviorGraphAgent BehaviorAgent => behaviorAgent;
+        internal LootTableDefinitionSO LootTable => lootTable;
+        internal bool HasDeathAnimation => hasDeathAnimation;
+        internal string DeathTrigger => deathTrigger;
+        internal string DeathStateName => deathStateName;
+        internal float DeathAnimationTimeout => deathAnimationTimeout;
+        internal bool HasSpecialBossFreeze => hasSpecialBossFreeze;
+        internal bool DisableCollisionOnDeath => disableCollisionOnDeath;
+        internal string HitTrigger => hitTrigger;
+        internal SpriteRenderer SpriteRenderer => spriteRenderer;
+
+        internal void EndAttack()
+        {
+            IsAttacking = false;
+            Scheduler.ReleaseAttackSlot(false);
+            Context.IsAttacking = false;
+        }
+
         
         public bool InMoveWindupPhase => Context != null && Context.MoveWindup.InPhase;
         public bool UsesMoveWindup => Context != null && Context.MoveWindup.Settings != null && Context.MoveWindup.Settings.enabled;
@@ -168,10 +183,8 @@ namespace Enemies
         private float attackTickAccum;
         private float lastSpeed;
         private Transform cachedCamera;
-        private bool inSortedEnemies;
-        private bool inQueue;
 
-        private bool IsIdleAndFar()
+        internal bool IsIdleAndFar()
         {
             if (IsAttacking || hasAggroed || Context.TargetVisible) return false;
             if (cachedCamera == null && Camera.main != null) cachedCamera = Camera.main.transform;
@@ -185,8 +198,7 @@ namespace Enemies
             Context.Health.OnDamageTaken += OnDamaged;
             Context.Health.OnDeath += OnDeath;
             EnemyCombatTracker.Register(this);
-            if (queueAttackers && !inQueue) { EnemyRegistry.Ensure().QueuedEnemies.Add(this); inQueue = true; }
-            if (raiseSortingWhenOverlapping) SetupOverlapSorting();
+            OverlapSorter?.Setup();
         }
 
         private void OnDisable()
@@ -196,14 +208,11 @@ namespace Enemies
             EnemyCombatTracker.Unregister(this);
             EnemyCombatTracker.EnemyStoppedTargeting(this);
             if (Context.Health != null) Context.Health.Invulnerable = false;
-            if (inQueue) { EnemyRegistry.Ensure().QueuedEnemies.Remove(this); inQueue = false; }
-            waitingInQueue = false;
-            if (inSortedEnemies) { EnemyRegistry.Ensure().SortedEnemies.Remove(this); inSortedEnemies = false; }
-            if (sortingGroup != null) sortingGroup.sortingOrder = baseSortingOrder;
+            OverlapSorter?.Teardown();
 
             if (IsAttacking) MarkAttackEnded();
-            ReleaseAttackSlot(false);
-            extraSlotApproved = false;
+            Scheduler?.ReleaseAttackSlot(false);
+            Scheduler?.Reset();
         }
 
         public void ResetForReuse()
@@ -252,60 +261,13 @@ namespace Enemies
             }
         }
 
-        private bool UsesAttackCap => !ignoreAttackCap && !IsBoss
-                                      && Services.TryGet(out IGameConfigService cfg) && cfg.MaxConcurrentAttackers > 0;
-
-        private bool CanTakeAttackSlot()
-        {
-            if (holdsAttackSlot || !UsesAttackCap) return true;
-
-            IGameConfigService cfg;
-            if (!Services.TryGet(out cfg)) return true;
-
-            EnemyRegistry reg = EnemyRegistry.Ensure();
-            reg.AttackSlotCooldownEnds.RemoveAll(end => Time.time >= end);
-            if (reg.ActiveAttackSlots + reg.AttackSlotCooldownEnds.Count < cfg.MaxConcurrentAttackers) return true;
-
-            bool extraRoom = reg.ActiveAttackSlots < cfg.MaxConcurrentAttackers + cfg.MaxExtraAttackers;
-            if (!extraRoom) return false;
-            if (extraSlotApproved) return true;
-            if (cfg.ExtraAttackerChance <= 0f || Time.time < nextExtraSlotRollTime) return false;
-
-            nextExtraSlotRollTime = Time.time + cfg.ExtraAttackerRollInterval;
-            extraSlotApproved = UnityEngine.Random.value < cfg.ExtraAttackerChance;
-            return extraSlotApproved;
-        }
-
-        private void TakeAttackSlot()
-        {
-            if (holdsAttackSlot || !UsesAttackCap) return;
-
-            holdsAttackSlot = true;
-            extraSlotApproved = false;
-            attackSlotTakenTime = Time.time;
-            EnemyRegistry.Ensure().ActiveAttackSlots++;
-        }
-
-        private void ReleaseAttackSlot(bool useCooldown)
-        {
-            if (!holdsAttackSlot) return;
-
-            holdsAttackSlot = false;
-            EnemyRegistry.Ensure().ActiveAttackSlots = Mathf.Max(0, EnemyRegistry.Ensure().ActiveAttackSlots - 1);
-
-            float cooldown = Services.TryGet(out IGameConfigService cfg) ? cfg.AttackSlotCooldown : 0f;
-            if (useCooldown && cooldown > 0f) EnemyRegistry.Ensure().AttackSlotCooldownEnds.Add(Time.time + cooldown);
-        }
-
-        private void UpdateAttackSlotTimeout()
-        {
-            if (holdsAttackSlot && !IsAttacking && Time.time - attackSlotTakenTime > attackSlotReserveTimeout)
-                ReleaseAttackSlot(false);
-        }
-
-
         private void Awake()
         {
+            Scheduler = gameObject.AddComponent<EnemyAttackScheduler>();
+            Scheduler.Init(this, ignoreAttackCap, attackSlotReserveTimeout, queueAttackers, queueSpacing, queueYieldTime);
+            OverlapSorter = gameObject.AddComponent<EnemyOverlapSorter>();
+            OverlapSorter.Init(this, raiseSortingWhenOverlapping, overlapPadding);
+
             var overrideController = new AnimatorOverrideController(animator.runtimeAnimatorController);
             animator.runtimeAnimatorController = overrideController;
 
@@ -472,10 +434,10 @@ namespace Enemies
                 attackReady = IsAttacking;
             
             if (Time.time < aggroAttackBlockUntil) attackReady = IsAttacking;
-            UpdateAttackQueue();
-            if (waitingInQueue) attackReady = IsAttacking;
-            UpdateAttackSlotTimeout();
-            if (!IsAttacking && !CanTakeAttackSlot()) attackReady = false;
+            Scheduler.UpdateAttackQueue(Context);
+            if (Scheduler.WaitingInQueue) attackReady = IsAttacking;
+            Scheduler.UpdateAttackSlotTimeout();
+            if (!IsAttacking && !Scheduler.CanTakeAttackSlot()) attackReady = false;
             
             UpdateMoveHitbox();
 
@@ -540,7 +502,7 @@ namespace Enemies
 
         private void FixedUpdate()
         {
-            ApplyQueueHold();
+            Scheduler.ApplyQueueHold(Context, rb2D);
             
             if (IsBoss)
                 KeepInsideBossBounds();
@@ -629,55 +591,6 @@ namespace Enemies
             module.Tick(Context, dt);
         }
 
-        private void UpdateAttackQueue()
-        {
-            waitingInQueue = false;
-            if (!queueAttackers || IsAttacking || Context.Target == null || !Context.TargetVisible) return;
-
-            float targetX = Context.Target.position.x;
-            float myOffset = transform.position.x - targetX;
-            float myDistance = Mathf.Abs(myOffset);
-            float closest = float.MaxValue;
-            Enemy leader = null;
-
-            foreach (Enemy other in EnemyRegistry.Ensure().QueuedEnemies)
-            {
-                if (other == null || !other.isActiveAndEnabled || other.Context == null) continue;
-                if (other.Context.Target != Context.Target || !other.Context.TargetVisible) continue;
-                if (other.Context.Health != null && other.Context.Health.CurrentHealth <= 0) continue;
-                if (!other.IsAttacking && Time.time < other.queueYieldUntil) continue;
-
-                float offset = other.transform.position.x - targetX;
-                if (Mathf.Sign(offset) != Mathf.Sign(myOffset)) continue;
-
-                float distance = Mathf.Abs(offset);
-                if (other.IsAttacking) distance = -1f;
-
-                if (distance < closest)
-                {
-                    closest = distance;
-                    leader = other;
-                }
-            }
-
-            if (leader == null || leader == this) return;
-
-            waitingInQueue = true;
-            queueHoldDistance = Mathf.Max(0f, Mathf.Abs(leader.transform.position.x - targetX)) + queueSpacing;
-        }
-
-        private float queueHoldDistance;
-
-        private void ApplyQueueHold()
-        {
-            if (!waitingInQueue || Context.Target == null) return;
-
-            float toTarget = Context.Target.position.x - transform.position.x;
-            bool movingToward = Mathf.Abs(rb2D.linearVelocity.x) > 0.01f && Mathf.Sign(rb2D.linearVelocity.x) == Mathf.Sign(toTarget);
-
-            if (movingToward && Mathf.Abs(toTarget) <= queueHoldDistance)
-                rb2D.linearVelocity = new Vector2(0f, rb2D.linearVelocity.y);
-        }
         
 
         private void UpdateMoveHitbox()
@@ -722,40 +635,8 @@ namespace Enemies
         }
 
         public bool TrySelectAttack(out AttackInstance selected)
-        {
-            selected = null;
-            if (IsAttacking) return false;
-            if (Context.ApproachRetreat.Active || Context.MoveWindup.HoldsAttacks) return false;
-            
-            if (Time.time < aggroAttackBlockUntil) return false;
-            if (waitingInQueue) return false;
-            if (!CanTakeAttackSlot()) return false;
- 
-            float totalWeight = 0f;
-            foreach (AttackInstance a in attacks)
-            {
-                if (a.IsValid && !a.ManualOnly) totalWeight += a.Weight;
-            }
-            if (totalWeight <= 0f) return false;
-
-            float roll = UnityEngine.Random.value * totalWeight;
-            float cumulative = 0f;
-
-            foreach (AttackInstance attack in attacks)
-            {
-                if (!attack.IsValid || attack.ManualOnly) continue;
-                cumulative += attack.Weight;
-
-                if (roll <= cumulative)
-                {
-                    selected = attack;
-                    TakeAttackSlot();
-                    return true;
-                }
-            }
-
-            return false;
-        }
+            => Scheduler.TrySelectAttack(attacks, aggroAttackBlockUntil,
+                Context.ApproachRetreat.Active || Context.MoveWindup.HoldsAttacks, out selected);
 
         public bool TryGetAttackInstance(EnemyAttackSO attackSO, out AttackInstance instance)
         {
@@ -880,7 +761,7 @@ namespace Enemies
 
         private void LateUpdate()
         {
-            UpdateOverlapSorting();
+            OverlapSorter?.Update();
             UpdateAggroEffectFollow();
         }
 
@@ -895,54 +776,6 @@ namespace Enemies
             }
 
             aggroEffect.transform.position = GetAggroEffectPosition();
-        }
-
-        private void SetupOverlapSorting()
-        {
-            if (spriteRenderer == null) return;
-
-            if (sortingGroup == null)
-            {
-                sortingGroup = GetComponent<SortingGroup>();
-                if (sortingGroup == null)
-                {
-                    sortingGroup = gameObject.AddComponent<SortingGroup>();
-                    sortingGroup.sortingLayerID = spriteRenderer.sortingLayerID;
-                    sortingGroup.sortingOrder = spriteRenderer.sortingOrder;
-                }
-                baseSortingOrder = sortingGroup.sortingOrder;
-            }
-
-            if (!inSortedEnemies) { EnemyRegistry.Ensure().SortedEnemies.Add(this); inSortedEnemies = true; }
-        }
-
-        private void UpdateOverlapSorting()
-        {
-            if (!raiseSortingWhenOverlapping || sortingGroup == null || spriteRenderer == null) return;
-            if (IsIdleAndFar()) return;
-
-            Bounds bounds = spriteRenderer.bounds;
-            bounds.Expand(overlapPadding * 2f);
-            int rank = 0;
-
-            for (int i = 0; i < EnemyRegistry.Ensure().SortedEnemies.Count; i++)
-            {
-                Enemy other = EnemyRegistry.Ensure().SortedEnemies[i];
-                if (other == null || other == this || other.spriteRenderer == null || other.sortingGroup == null) continue;
-                if (other.sortingGroup.sortingLayerID != sortingGroup.sortingLayerID) continue;
-                if (other.baseSortingOrder != baseSortingOrder) continue;
-                if (!other.spriteRenderer.enabled || !bounds.Intersects(other.spriteRenderer.bounds)) continue;
-                if (WinsSortingAgainst(other)) rank++;
-            }
-
-            int order = baseSortingOrder + rank;
-            if (sortingGroup.sortingOrder != order) sortingGroup.sortingOrder = order;
-        }
-
-        private bool WinsSortingAgainst(Enemy other)
-        {
-            if (IsAttacking != other.IsAttacking) return IsAttacking;
-            return GetInstanceID() > other.GetInstanceID();
         }
 
         private void OnDrawGizmosSelected()
@@ -964,7 +797,7 @@ namespace Enemies
             ApplyFacing();
 
             IsAttacking = true;
-            TakeAttackSlot();
+            Scheduler.TakeAttackSlot();
             Context.IsAttacking = true;
             Context.Body.linearVelocity = Vector2.zero;
             attackStartedTime = Time.time;
@@ -990,8 +823,8 @@ namespace Enemies
         {
             bool wasAttacking = IsAttacking;
             IsAttacking = false;
-            ReleaseAttackSlot(wasAttacking);
-            if (wasAttacking && queueAttackers) queueYieldUntil = Time.time + queueYieldTime;
+            Scheduler.ReleaseAttackSlot(wasAttacking);
+            if (wasAttacking) Scheduler.NotifyAttackEnded();
             Context.AttackEvents?.CloseBonusWindow();
             Context.IsAttacking = false;
             attackCooldownTimer = Mathf.Max(attackCooldown, attackCooldownTimer);
@@ -1087,72 +920,8 @@ namespace Enemies
             hitTriggerResetRoutine = null;
         }
 
-        private void OnDeath()
-        {
-            // Debug.Log($"Enemy hath died. Rip {name}");
-
-            lootTable?.SpawnInstance(transform.position, Context.Health != null ? Context.Health.ScalingScene : gameObject.scene);
-            
-            FreezeForDeathSequence();
-
-            if (hasDeathAnimation && animator != null)
-            {
-                animator.ResetTrigger(hitTrigger);
-                animator.ResetTrigger("Hurt");
-
-                int deathHash = Animator.StringToHash(deathStateName);
-                if (animator.HasState(0, deathHash))
-                    animator.Play(deathHash, 0, 0f);
-                else
-                    animator.SetTrigger(deathTrigger);
-
-                StartCoroutine(PlayDeathAnimationThenDeactivate());
-            }
-            else
-            {
-                gameObject.SetActive(false);
-            }
-        }
+        private void OnDeath() => EnemyDeathRunner.PlayDeath(this);
         
-        private IEnumerator PlayDeathAnimationThenDeactivate()
-        {
-            yield return null;
-
-            float duration = GetDeathClipDuration();
-            float elapsed = Time.deltaTime;
-
-            while (elapsed < duration)
-            {
-                elapsed += Time.deltaTime;
-                yield return null;
-            }
-            
-            gameObject.SetActive(false);
-        }
-
-        private float GetDeathClipDuration()
-        {
-            AnimatorStateInfo state = animator.IsInTransition(0)
-                ? animator.GetNextAnimatorStateInfo(0)
-                : animator.GetCurrentAnimatorStateInfo(0);
-
-            if (state.IsName(deathStateName) && state.length > 0f && !float.IsInfinity(state.length))
-                return Mathf.Min(state.length, deathAnimationTimeout);
-
-            AnimatorClipInfo[] clips = animator.IsInTransition(0)
-                ? animator.GetNextAnimatorClipInfo(0)
-                : animator.GetCurrentAnimatorClipInfo(0);
-
-            if (clips.Length > 0 && clips[0].clip != null)
-            {
-                float speed = Mathf.Abs(animator.speed * state.speed);
-                float length = speed > 0.0001f ? clips[0].clip.length / speed : clips[0].clip.length;
-                return Mathf.Min(length, deathAnimationTimeout);
-            }
-
-            return deathAnimationTimeout;
-        }
-
         private IEnumerator FlashRed()
         {
             spriteRenderer.color = flashColor;
@@ -1178,51 +947,11 @@ namespace Enemies
             Context.TimeSinceTargetSeen = 0f;
         }
 
-        public void FreezeForDeathSequence()
-        {
-            if (behaviorAgent != null)
-                behaviorAgent.enabled = false;
-            
-            if(hasSpecialBossFreeze)
-                animator.SetTrigger("Freeze");
-
-            rb2D.linearVelocity = Vector2.zero;
-            if (disableCollisionOnDeath) rb2D.simulated = false;
-            IsAttacking = false;
-            ReleaseAttackSlot(false);
-            Context.IsAttacking = false;
-
-            foreach (HitBox hitBox in GetComponentsInChildren<HitBox>())
-                hitBox.Disable();
-
-            AttackEvents events = Context.AttackEvents != null ? Context.AttackEvents : GetComponentInChildren<AttackEvents>();
-            if (events != null) events.CloseParryWindow();
-        }
+        public void FreezeForDeathSequence() => EnemyDeathRunner.Freeze(this, false);
 
         public void SetPhase(int phase) => Context.Phase = phase;
 
-        public void FreezeForPhaseTransition()
-        {
-            if (behaviorAgent != null)
-                behaviorAgent.enabled = false;
-
-            rb2D.linearVelocity = Vector2.zero;
-            Context.ApproachRetreat.Reset();
-            MoveWindup.Reset(Context);
-            IsAttacking = false;
-            ReleaseAttackSlot(false);
-            Context.IsAttacking = false;
-            
-            foreach (HitBox hitBox in GetComponentsInChildren<HitBox>())
-                hitBox.Disable();
-
-            AttackEvents events = Context.AttackEvents != null
-                ? Context.AttackEvents
-                : GetComponentInChildren<AttackEvents>();
-
-            if (events != null)
-                events.CloseParryWindow();
-        }
+        public void FreezeForPhaseTransition() => EnemyDeathRunner.Freeze(this, true);
         
         public void ResumeAfterPhaseTransition()
         {

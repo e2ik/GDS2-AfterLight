@@ -9,7 +9,7 @@ public enum EGearSlot
 }
 
 [CreateAssetMenu(fileName = "NewGearDefinition", menuName = "ScriptableObjects/GearDefinition")]
-public class GearDefinition : InventoryItemBase
+public class GearDefinition : RarityGearDefinition<GearInstance>
 {
     [Header("Gear Settings")]
     public EGearSlot Slot;
@@ -49,35 +49,30 @@ public class GearDefinition : InventoryItemBase
 
     public EventReference pickupSound;
 
-    public GearInstance CreateInstance(ERarity rarity) => Roll(RarityLineRoller.Fixed(rarity));
-
-    public GearInstance Roll(RarityLineRoller roller)
+    protected override GearInstance CreateInstance(RarityLineRoller roller)
     {
-        ERarity attackRarity = ERarity.Common;
-        ERarity defenseRarity = ERarity.Common;
-        ERarity critRarity = ERarity.Common;
-
         GearInstance newInstance = new GearInstance
         {
             InstanceGUID = System.Guid.NewGuid().ToString(),
             InstTemplateID = TemplateID,
-            InstBonusAttack = RollAttack ? RollLine(roller, AttackRanges, out attackRarity) : 0f,
-            InstBonusDefense = RollDefense ? RollLine(roller, DefenseRanges, out defenseRarity) : 0f,
-            InstBonusCrit = RollCrit ? RollLine(roller, CritRanges, out critRarity) : 0f,
+            InstBonusAttack = RollAttack ? RollLine(roller, AttackRanges) : 0f,
+            InstBonusDefense = RollDefense ? RollLine(roller, DefenseRanges) : 0f,
+            InstBonusCrit = RollCrit ? RollLine(roller, CritRanges) : 0f,
             pickupSound = pickupSound
         };
 
-        newInstance.Rarity = roller.Final;
-        newInstance.LineRarities = new System.Collections.Generic.List<ERarity> { attackRarity, defenseRarity, critRarity };
-
-        // Debug.Log($"Created Gear Instance: {UIName} [{newInstance.Rarity}]");
         return newInstance;
     }
 
-    private static float RollLine(RarityLineRoller roller, RarityRange range, out ERarity lineRarity)
+    protected override void ApplyRarity(GearInstance instance, RarityLineRoller roller)
     {
-        lineRarity = roller.Next();
-        Vector2 minMax = range.GetRange(lineRarity);
+        instance.Rarity = roller.Final;
+        instance.LineRarities = new System.Collections.Generic.List<ERarity>(roller.Lines);
+    }
+
+    private static float RollLine(RarityLineRoller roller, RarityRange range)
+    {
+        Vector2 minMax = range.GetRange(roller.Next());
         return Random.Range(minMax.x, minMax.y);
     }
 }

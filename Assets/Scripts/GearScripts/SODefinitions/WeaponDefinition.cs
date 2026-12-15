@@ -2,7 +2,7 @@ using FMODUnity;
 using UnityEngine;
 
 [CreateAssetMenu(fileName = "WeaponDefinition", menuName = "ScriptableObjects/WeaponDefinition")]
-public class WeaponDefinition : InventoryItemBase
+public class WeaponDefinition : RarityGearDefinition<WeaponInstance>
 {
     public float BaseWeaponDamage;
 
@@ -54,9 +54,7 @@ public class WeaponDefinition : InventoryItemBase
 
     public EventReference pickupSound;
 
-    public WeaponInstance CreateInstance(ERarity rarity) => Roll(RarityLineRoller.Fixed(rarity));
-
-    public WeaponInstance Roll(RarityLineRoller roller)
+    protected override WeaponInstance CreateInstance(RarityLineRoller roller)
     {
         WeaponInstance newInstance = new WeaponInstance
         {
@@ -70,10 +68,12 @@ public class WeaponDefinition : InventoryItemBase
             pickupSound = pickupSound
         };
 
-        newInstance.Rarity = roller.Final;
-        newInstance.LineRarities = new System.Collections.Generic.List<ERarity>(roller.Lines);
-
-        // Debug.Log($"Created Weapon Instance: {UIName} [{newInstance.Rarity}]");
         return newInstance;
+    }
+
+    protected override void ApplyRarity(WeaponInstance instance, RarityLineRoller roller)
+    {
+        instance.Rarity = roller.Final;
+        instance.LineRarities = new System.Collections.Generic.List<ERarity>(roller.Lines);
     }
 }

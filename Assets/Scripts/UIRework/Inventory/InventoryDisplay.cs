@@ -127,8 +127,7 @@ public class InventoryDisplay : GameUI.UIWindow
     private IInventoryService Inv => Services.Get<IInventoryService>();
     private IEquipmentService Eq => Services.Get<IEquipmentService>();
     private InventoryFilter currentFilter = InventoryFilter.All;
-    private int rememberedSlotIndex;
-    private int lastObservedSlotIndex = -1;
+    private InventorySlotNavigator Navigator;
     private string openLoreSetID;
     private float deleteWorseRefreshAt;
     private Color deleteWorseFrameBaseColor;
@@ -137,41 +136,7 @@ public class InventoryDisplay : GameUI.UIWindow
     private Color deleteWorseGraphicBaseColor;
     private const float DeleteWorseRefreshInterval = 0.25f;
 
-    private bool isScrolling;
-    private float scrollTarget;
     private bool scrollToTopOnRefresh;
-
-    private struct SlotNode
-    {
-        public Selectable Selectable;
-        public float X;
-        public float Y;
-    }
-
-    private readonly List<SlotNode> navNodes = new List<SlotNode>();
-    private readonly List<List<SlotNode>> navRows = new List<List<SlotNode>>();
-
-    private readonly struct DisplayItem
-    {
-        public readonly object Item;
-        public readonly int PickupOrder;
-        public readonly string GroupKey;
-        public readonly int GroupSortOrder;
-        public readonly int RarityRank;
-        public readonly bool IsEquipped;
-        public readonly bool IsNew;
-
-        public DisplayItem(object item, int pickupOrder, string groupKey, int groupSortOrder, int rarityRank, bool isEquipped)
-        {
-            Item = item;
-            IsNew = GetIsNew(item);
-            PickupOrder = pickupOrder;
-            GroupKey = groupKey;
-            GroupSortOrder = groupSortOrder;
-            RarityRank = rarityRank;
-            IsEquipped = isEquipped;
-        }
-    }
 
     private readonly Dictionary<Image, Color> characterBaseColors = new Dictionary<Image, Color>();
     private readonly Dictionary<Image, float> characterHighlightWeights = new Dictionary<Image, float>();
@@ -203,6 +168,10 @@ public class InventoryDisplay : GameUI.UIWindow
             scrollRect = slotContainer.GetComponentInParent<ScrollRect>(true);
         }
 
+        Navigator = new InventorySlotNavigator(slotContainer, scrollRect, wrapNavigation, linkEquipSlots,
+            scrollPadding, scrollSpeed, equipSlots);
+        Navigator.DeleteWorseButton = deleteWorseButton;
+
         ApplyFilterVisuals();
     }
 
@@ -211,8 +180,8 @@ public class InventoryDisplay : GameUI.UIWindow
         if (!IsOpen) return;
 
         KeepSelectionOffFilters();
-        TrackSelection();
-        UpdateScroll();
+        Navigator.TrackSelection();
+        Navigator.UpdateScroll();
         UpdateFilterFrames(false);
         UpdateCharacterHighlight(false);
 
@@ -326,7 +295,7 @@ public class InventoryDisplay : GameUI.UIWindow
         {
             if (selectable == null || selected != selectable.gameObject) continue;
 
-            if (!RestoreSelectedSlot(rememberedSlotIndex))
+            if (!Navigator.RestoreSelectedSlot(Navigator.RememberedSlotIndex))
                 EventSystem.current.SetSelectedGameObject(null);
             return;
         }
@@ -542,22 +511,6 @@ public class InventoryDisplay : GameUI.UIWindow
         }
     }
 
-    private IEnumerator RebindAfterServiceSwap()
-    {
-        IInventoryService bound = null;
-        while (IsOpen)
-        {
-            yield return new WaitForSecondsRealtime(0.25f);
-            if (!IsOpen) yield break;
-
-            IInventoryService current = Inv;
-            if (ReferenceEquals(current, bound)) continue;
-
-            bound = current;
-            BindManagers();
-            RefreshUI();
-        }
-    }
 
     protected override void OnWindowOpened()
     {
@@ -586,10 +539,9 @@ public class InventoryDisplay : GameUI.UIWindow
         BindManagers();
         ApplyFilterVisuals();
         RefreshUI();
-        StartCoroutine(RebindAfterServiceSwap());
+        ServiceRebind.Start(this, () => Inv, () => IsOpen, _ => { BindManagers(); RefreshUI(); });
 
-        isScrolling = false;
-        if (scrollRect != null) scrollRect.verticalNormalizedPosition = 1f;
+        Navigator.ScrollToTop();
     }
 
     protected override void OnWindowClosed()
@@ -603,9 +555,7 @@ public class InventoryDisplay : GameUI.UIWindow
         UpdateDeleteWorseFrame(true);
         currentFilter = InventoryFilter.All;
         UpdateFilterFrames(true);
-        rememberedSlotIndex = 0;
-        lastObservedSlotIndex = -1;
-        isScrolling = false;
+        Navigator.Reset();
 
         CloseLorePanel();
         UpdateCharacterHighlight(true);
@@ -748,18 +698,6 @@ public class InventoryDisplay : GameUI.UIWindow
         deleteWorseButton.onClick.AddListener(OnDeleteWorseGearPressed);
     }
 
-    private bool IsDeleteWorseUsable()
-    {
-        return deleteWorseButton != null && deleteWorseButton.interactable && deleteWorseButton.gameObject.activeSelf;
-    }
-
-    private void ResetDeleteWorseNavigation()
-    {
-        if (deleteWorseButton == null) return;
-
-        deleteWorseButton.navigation = new Navigation { mode = Navigation.Mode.Explicit };
-    }
-
     private void HandleDeleteWorseAction(InputAction.CallbackContext context) => OnDeleteWorseGearPressed();
 
     private void OnDeleteWorseGearPressed()
@@ -818,9 +756,9 @@ public class InventoryDisplay : GameUI.UIWindow
             bool wasSelected = selected == deleteWorseButton.gameObject;
 
             deleteWorseButton.interactable = interactable;
-            if (slotContainer != null) BuildSlotNavigation();
+            if (slotContainer != null) Navigator.Build();
 
-            if (!interactable && wasSelected && !RestoreSelectedSlot(rememberedSlotIndex))
+            if (!interactable && wasSelected && !Navigator.RestoreSelectedSlot(Navigator.RememberedSlotIndex))
                 Reselect();
         }
 
@@ -842,498 +780,10 @@ public class InventoryDisplay : GameUI.UIWindow
 
         SetFilter((InventoryFilter)next);
 
-        if (GetSelectedSlotIndex() < 0 && !RestoreSelectedSlot(rememberedSlotIndex))
+        if (Navigator.GetSelectedSlotIndex() < 0 && !Navigator.RestoreSelectedSlot(Navigator.RememberedSlotIndex))
         {
             Reselect();
         }
-    }
-
-    private void TrackSelection()
-    {
-        int index = GetSelectedSlotIndex();
-        if (index < 0 || index == lastObservedSlotIndex) return;
-
-        lastObservedSlotIndex = index;
-        rememberedSlotIndex = index;
-        ScrollToSlot(index, false);
-    }
-
-    private int GetSelectedSlotIndex()
-    {
-        GameObject selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
-        if (selected == null || selected.transform == slotContainer || !selected.transform.IsChildOf(slotContainer)) return -1;
-
-        Transform t = selected.transform;
-        while (t.parent != slotContainer) t = t.parent;
-        return t.GetSiblingIndex();
-    }
-
-    private bool RestoreSelectedSlot(int index)
-    {
-        if (index < 0 || slotContainer.childCount == 0) return false;
-
-        int clamped = Mathf.Min(index, slotContainer.childCount - 1);
-        Selectable target = slotContainer.GetChild(clamped).GetComponentInChildren<Selectable>();
-        if (target == null) return false;
-
-        lastObservedSlotIndex = clamped;
-        EventSystem.current?.SetSelectedGameObject(target.gameObject);
-        ScrollToSlot(clamped, true);
-        return true;
-    }
-
-    private void ScrollToSlot(int index, bool instant)
-    {
-        if (scrollRect == null || scrollRect.content == null || index < 0 || index >= slotContainer.childCount) return;
-
-        RectTransform slot = slotContainer.GetChild(index) as RectTransform;
-        if (slot == null) return;
-
-        RectTransform viewport = scrollRect.viewport != null ? scrollRect.viewport : (RectTransform)scrollRect.transform;
-        RectTransform content = scrollRect.content;
-
-        float viewHeight = viewport.rect.height;
-        float scrollable = content.rect.height - viewHeight;
-        if (scrollable <= 0f)
-        {
-            isScrolling = false;
-            return;
-        }
-
-        Bounds bounds = RectTransformUtility.CalculateRelativeRectTransformBounds(content, slot);
-        float slotTop = content.rect.yMax - bounds.max.y;
-        float slotBottom = content.rect.yMax - bounds.min.y;
-
-        float currentNormalized = isScrolling ? scrollTarget : scrollRect.verticalNormalizedPosition;
-        float offset = (1f - currentNormalized) * scrollable;
-
-        if (slotTop - scrollPadding < offset) offset = slotTop - scrollPadding;
-        else if (slotBottom + scrollPadding > offset + viewHeight) offset = slotBottom + scrollPadding - viewHeight;
-
-        offset = Mathf.Clamp(offset, 0f, scrollable);
-        float target = 1f - offset / scrollable;
-
-        if (instant || scrollSpeed <= 0f)
-        {
-            scrollRect.StopMovement();
-            scrollRect.verticalNormalizedPosition = target;
-            isScrolling = false;
-        }
-        else
-        {
-            scrollTarget = target;
-            isScrolling = true;
-        }
-    }
-
-    private void UpdateScroll()
-    {
-        if (!isScrolling || scrollRect == null) return;
-
-        float current = scrollRect.verticalNormalizedPosition;
-        float next = Mathf.Lerp(current, scrollTarget, 1f - Mathf.Exp(-scrollSpeed * Time.unscaledDeltaTime));
-
-        if (Mathf.Abs(next - scrollTarget) < 0.0005f)
-        {
-            next = scrollTarget;
-            isScrolling = false;
-        }
-
-        scrollRect.StopMovement();
-        scrollRect.verticalNormalizedPosition = next;
-    }
-
-    private void BuildSlotNavigation()
-    {
-        navNodes.Clear();
-        navRows.Clear();
-
-        for (int i = 0; i < slotContainer.childCount; i++)
-        {
-            Transform child = slotContainer.GetChild(i);
-            Selectable selectable = child.GetComponentInChildren<Selectable>();
-            if (selectable == null) continue;
-
-            Vector3 local = slotContainer.InverseTransformPoint(child.position);
-            navNodes.Add(new SlotNode { Selectable = selectable, X = local.x, Y = local.y });
-        }
-
-        ResetDeleteWorseNavigation();
-
-        if (navNodes.Count == 0)
-        {
-            LinkEquipSlotNavigation();
-            return;
-        }
-
-        GroupIntoRows();
-        ApplyNavigation();
-        LinkEquipSlotNavigation();
-    }
-
-    private void LinkEquipSlotNavigation()
-    {
-        if (!linkEquipSlots) return;
-
-        List<Selectable> equipSelectables = new List<Selectable>();
-        foreach (EquipmentSlot slot in equipSlots)
-        {
-            if (slot == null || slot.Selectable == null || !slot.Selectable.gameObject.activeInHierarchy) continue;
-            equipSelectables.Add(slot.Selectable);
-        }
-
-        if (IsDeleteWorseUsable()) equipSelectables.Add(deleteWorseButton);
-
-        if (equipSelectables.Count == 0) return;
-
-        bool panelOnLeft = true;
-        if (navNodes.Count > 0)
-        {
-            float equipX = 0f;
-            foreach (Selectable s in equipSelectables) equipX += s.transform.position.x;
-            equipX /= equipSelectables.Count;
-
-            float gridX = 0f;
-            foreach (SlotNode node in navNodes) gridX += node.Selectable.transform.position.x;
-            gridX /= navNodes.Count;
-
-            panelOnLeft = equipX < gridX;
-        }
-
-        List<Selectable> gridEdges = new List<Selectable>();
-        foreach (List<SlotNode> row in navRows)
-        {
-            if (row.Count == 0) continue;
-
-            Selectable edge = panelOnLeft ? row[0].Selectable : row[row.Count - 1].Selectable;
-            gridEdges.Add(edge);
-
-            Navigation nav = edge.navigation;
-            Selectable target = Nearest(edge.transform.position, equipSelectables);
-            if (panelOnLeft) nav.selectOnLeft = target;
-            else nav.selectOnRight = target;
-            edge.navigation = nav;
-        }
-
-        Vector2 towardGrid = panelOnLeft ? Vector2.right : Vector2.left;
-
-        foreach (Selectable equip in equipSelectables)
-        {
-            Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
-            nav.selectOnUp = NearestInDirection(equip, Vector2.up, equipSelectables);
-            nav.selectOnDown = NearestInDirection(equip, Vector2.down, equipSelectables);
-            nav.selectOnLeft = NearestInDirection(equip, Vector2.left, equipSelectables);
-            nav.selectOnRight = NearestInDirection(equip, Vector2.right, equipSelectables);
-
-            if (NearestInDirection(equip, towardGrid, equipSelectables) == null && gridEdges.Count > 0)
-            {
-                Selectable gridTarget = Nearest(equip.transform.position, gridEdges);
-                if (panelOnLeft) nav.selectOnRight = gridTarget;
-                else nav.selectOnLeft = gridTarget;
-            }
-
-            equip.navigation = nav;
-        }
-    }
-
-    private static Selectable Nearest(Vector3 position, List<Selectable> pool)
-    {
-        Selectable best = null;
-        float bestDistance = float.MaxValue;
-
-        foreach (Selectable candidate in pool)
-        {
-            if (candidate == null) continue;
-            float distance = ((Vector2)(candidate.transform.position - position)).sqrMagnitude;
-            if (distance < bestDistance)
-            {
-                bestDistance = distance;
-                best = candidate;
-            }
-        }
-
-        return best;
-    }
-
-    private static Selectable NearestInDirection(Selectable from, Vector2 direction, List<Selectable> pool)
-    {
-        Vector2 origin = from.transform.position;
-        Selectable best = null;
-        float bestScore = float.MaxValue;
-
-        foreach (Selectable candidate in pool)
-        {
-            if (candidate == null || candidate == from) continue;
-
-            Vector2 delta = (Vector2)candidate.transform.position - origin;
-            float distance = delta.magnitude;
-            if (distance < 0.001f) continue;
-
-            float alignment = Vector2.Dot(delta / distance, direction);
-            if (alignment < 0.5f) continue;
-
-            float score = distance / alignment;
-            if (score < bestScore)
-            {
-                bestScore = score;
-                best = candidate;
-            }
-        }
-
-        return best;
-    }
-
-    private void GroupIntoRows()
-    {
-        RectTransform firstSlot = slotContainer.GetChild(0) as RectTransform;
-        float rowTolerance = firstSlot != null ? Mathf.Max(1f, firstSlot.rect.height * 0.5f) : 1f;
-
-        navNodes.Sort((a, b) => b.Y.CompareTo(a.Y));
-
-        List<SlotNode> currentRow = null;
-        float rowY = 0f;
-
-        foreach (SlotNode node in navNodes)
-        {
-            if (currentRow == null || Mathf.Abs(node.Y - rowY) > rowTolerance)
-            {
-                currentRow = new List<SlotNode>();
-                navRows.Add(currentRow);
-                rowY = node.Y;
-            }
-
-            currentRow.Add(node);
-        }
-
-        foreach (List<SlotNode> row in navRows)
-        {
-            row.Sort((a, b) => a.X.CompareTo(b.X));
-        }
-    }
-
-    private void ApplyNavigation()
-    {
-        for (int r = 0; r < navRows.Count; r++)
-        {
-            List<SlotNode> row = navRows[r];
-
-            for (int c = 0; c < row.Count; c++)
-            {
-                SlotNode node = row[c];
-                Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
-
-                Selectable left = c > 0 ? row[c - 1].Selectable : (wrapNavigation ? row[row.Count - 1].Selectable : null);
-                Selectable right = c < row.Count - 1 ? row[c + 1].Selectable : (wrapNavigation ? row[0].Selectable : null);
-
-                int upRow = r > 0 ? r - 1 : (wrapNavigation ? navRows.Count - 1 : -1);
-                int downRow = r < navRows.Count - 1 ? r + 1 : (wrapNavigation ? 0 : -1);
-
-                nav.selectOnLeft = Other(node.Selectable, left);
-                nav.selectOnRight = Other(node.Selectable, right);
-                nav.selectOnUp = upRow >= 0 ? Other(node.Selectable, ClosestInRow(navRows[upRow], node.X)) : null;
-                nav.selectOnDown = downRow >= 0 ? Other(node.Selectable, ClosestInRow(navRows[downRow], node.X)) : null;
-
-                node.Selectable.navigation = nav;
-            }
-        }
-    }
-
-    private static Selectable Other(Selectable self, Selectable candidate)
-    {
-        return candidate != self ? candidate : null;
-    }
-
-    private static Selectable ClosestInRow(List<SlotNode> row, float x)
-    {
-        Selectable best = null;
-        float bestDistance = float.MaxValue;
-
-        foreach (SlotNode node in row)
-        {
-            float distance = Mathf.Abs(node.X - x);
-            if (distance < bestDistance)
-            {
-                bestDistance = distance;
-                best = node.Selectable;
-            }
-        }
-
-        return best;
-    }
-
-    private void CollectDisplayItems<T>(List<T> items, System.Func<T, int> pickupOrderSelector, bool include, List<DisplayItem> into) where T : class
-    {
-        if (!include || items == null) return;
-
-        foreach (T item in items)
-        {
-            if (item == null) continue;
-
-            DisplayItem entry = BuildDisplayItem(item, pickupOrderSelector(item));
-            if (IsHiddenEquipped(entry)) continue;
-
-            into.Add(entry);
-        }
-    }
-
-    private bool IsHiddenEquipped(DisplayItem entry)
-    {
-        if (!entry.IsEquipped) return false;
-
-        switch (entry.Item)
-        {
-            case GearInstance _: return hideEquippedGear;
-            case WeaponInstance _: return hideEquippedWeapons;
-            case SecondaryGemInstance _: return hideEquippedGems;
-            case PrimaryGemInstance _: return hideEquippedSkills;
-            default: return false;
-        }
-    }
-
-    private void CollectLoreDisplayItems(List<LoreItemInstance> items, bool include, List<DisplayItem> into)
-    {
-        if (!include || items == null) return;
-
-        Dictionary<string, LoreSetDisplayInfo> sets = new Dictionary<string, LoreSetDisplayInfo>();
-
-        foreach (LoreItemInstance instance in items)
-        {
-            if (instance == null) continue;
-
-            LoreItemDefinition def = GameDatabase.GetLoreItemTemplateFromID(instance.InstItemID);
-
-            if (def == null || def.TotalPieces <= 1)
-            {
-                into.Add(BuildDisplayItem(instance, instance.PickupOrder));
-                continue;
-            }
-
-            string setID = def.EffectiveSetID;
-
-            if (!sets.TryGetValue(setID, out LoreSetDisplayInfo info))
-            {
-                info = new LoreSetDisplayInfo { SetID = setID, TotalPieces = Mathf.Max(1, def.TotalPieces) };
-                sets[setID] = info;
-            }
-
-            info.OwnedInstances.Add(instance);
-
-            LoreItemDefinition repDef = info.RepresentativeInstance != null
-                ? GameDatabase.GetLoreItemTemplateFromID(info.RepresentativeInstance.InstItemID)
-                : null;
-
-            if (info.RepresentativeInstance == null || (repDef != null && def.PieceIndex < repDef.PieceIndex))
-            {
-                info.RepresentativeInstance = instance;
-            }
-        }
-
-        foreach (LoreSetDisplayInfo info in sets.Values)
-        {
-            LoreItemDefinition repDef = GameDatabase.GetLoreItemTemplateFromID(info.RepresentativeInstance.InstItemID);
-
-            int earliestPickupOrder = info.OwnedInstances[0].PickupOrder;
-            foreach (LoreItemInstance owned in info.OwnedInstances)
-            {
-                if (owned.PickupOrder < earliestPickupOrder) earliestPickupOrder = owned.PickupOrder;
-            }
-
-            into.Add(new DisplayItem(info, earliestPickupOrder, "Lore", repDef != null ? repDef.SortOrder : 0, -1, false));
-        }
-    }
-
-    private DisplayItem BuildDisplayItem(object item, int pickupOrder)
-    {
-        switch (item)
-        {
-            case WeaponInstance weapon:
-                {
-                    WeaponDefinition def = GameDatabase.GetWeaponTemplateFromID(weapon.InstTemplateID);
-                    bool equipped = Eq != null && Eq.IsWeaponEquipped(weapon);
-                    return new DisplayItem(item, pickupOrder, "Weapon", def != null ? def.SortOrder : 0, (int)weapon.Rarity, equipped);
-                }
-            case GearInstance gear:
-                {
-                    GearDefinition def = GameDatabase.GetGearTemplateFromID(gear.InstTemplateID);
-                    bool equipped = Eq != null && Eq.IsGearEquipped(gear);
-                    string groupKey = def != null ? $"Slot:{def.Slot}" : "Slot:Unknown";
-                    return new DisplayItem(item, pickupOrder, groupKey, def != null ? def.SortOrder : 0, (int)gear.Rarity, equipped);
-                }
-            case PrimaryGemInstance primary:
-                {
-                    PrimaryGemBehaviourDefinition def = GameDatabase.GetPrimaryTemplateFromID(primary.InstTemplateID);
-                    bool equipped = Eq != null && !string.IsNullOrEmpty(primary.InstTemplateID)
-                        && primary.InstTemplateID == Eq.GetEquippedPrimaryGemID();
-                    string groupKey = $"Primary:{primary.InstTemplateID}";
-                    return new DisplayItem(item, pickupOrder, groupKey, def != null ? def.SortOrder : 0, -1, equipped);
-                }
-            case SecondaryGemInstance secondary:
-                {
-                    SecondaryGemBehaviourDefinition def = GameDatabase.GetSecondaryTemplateFromID(secondary.InstTemplateID);
-                    bool equipped = Eq != null && Eq.IsGemEquipped(secondary);
-                    string groupKey = $"Secondary:{secondary.InstTemplateID}";
-                    return new DisplayItem(item, pickupOrder, groupKey, def != null ? def.SortOrder : 0, (int)secondary.Rarity, equipped);
-                }
-            case KeyInstance key:
-                {
-                    KeyDefinition def = GameDatabase.GetKeyTemplateFromID(key.InstItemID);
-                    return new DisplayItem(item, pickupOrder, "Key", def != null ? def.SortOrder : 0, -1, false);
-                }
-            case LoreItemInstance lore:
-                {
-                    LoreItemDefinition def = GameDatabase.GetLoreItemTemplateFromID(lore.InstItemID);
-                    return new DisplayItem(item, pickupOrder, "Lore", def != null ? def.SortOrder : 0, -1, false);
-                }
-            default:
-                return new DisplayItem(item, pickupOrder, "Unknown", 0, -1, false);
-        }
-    }
-
-    private static bool GetIsNew(object item)
-    {
-        return item switch
-        {
-            SecondaryGemInstance gem => gem.IsNew,
-            GearInstance gear => gear.IsNew,
-            PrimaryGemInstance primary => primary.IsNew,
-            WeaponInstance weapon => weapon.IsNew,
-            KeyInstance key => key.IsNew,
-            LoreItemInstance lore => lore.IsNew,
-            LoreSetDisplayInfo loreSet => loreSet.OwnedInstances != null && loreSet.OwnedInstances.Exists(i => i.IsNew),
-            _ => false
-        };
-    }
-
-    private static void SortDisplayItems(List<DisplayItem> displayItems)
-    {
-        Dictionary<string, int> groupOrder = new Dictionary<string, int>();
-        foreach (DisplayItem entry in displayItems)
-        {
-            if (!groupOrder.TryGetValue(entry.GroupKey, out int existing) || entry.GroupSortOrder < existing)
-            {
-                groupOrder[entry.GroupKey] = entry.GroupSortOrder;
-            }
-        }
-
-        displayItems.Sort((a, b) =>
-        {
-            int newCompare = (b.IsNew ? 1 : 0).CompareTo(a.IsNew ? 1 : 0);
-            if (newCompare != 0) return newCompare;
-
-            int equippedCompare = (b.IsEquipped ? 1 : 0).CompareTo(a.IsEquipped ? 1 : 0);
-            if (equippedCompare != 0) return equippedCompare;
-
-            int groupOrderCompare = groupOrder[a.GroupKey].CompareTo(groupOrder[b.GroupKey]);
-            if (groupOrderCompare != 0) return groupOrderCompare;
-
-            int groupKeyCompare = string.CompareOrdinal(a.GroupKey, b.GroupKey);
-            if (groupKeyCompare != 0) return groupKeyCompare;
-
-            int rarityCompare = b.RarityRank.CompareTo(a.RarityRank);
-            if (rarityCompare != 0) return rarityCompare;
-
-            return a.PickupOrder.CompareTo(b.PickupOrder);
-        });
     }
 
     private string GetEmptyStateMessage()
@@ -1361,8 +811,8 @@ public class InventoryDisplay : GameUI.UIWindow
         if (slotContainer == null || slotPrefab == null || Inv == null || Inv.CurrentInventory == null)
             return;
 
-        TrackSelection();
-        bool hadSlotSelected = GetSelectedSlotIndex() >= 0;
+        Navigator.TrackSelection();
+        bool hadSlotSelected = Navigator.GetSelectedSlotIndex() >= 0;
 
         PlayerInventorySO activeInventory = Inv.CurrentInventory;
 
@@ -1373,25 +823,33 @@ public class InventoryDisplay : GameUI.UIWindow
             Destroy(child.gameObject);
         }
 
-        List<DisplayItem> displayItems = new List<DisplayItem>();
+        List<InventoryItemSorter.DisplayItem> displayItems = new List<InventoryItemSorter.DisplayItem>();
 
         bool showGearAndWeapons = currentFilter is InventoryFilter.All or InventoryFilter.GearAndWeapons;
         bool showPrimary = currentFilter is InventoryFilter.All or InventoryFilter.Primary;
         bool showSecondary = currentFilter is InventoryFilter.All or InventoryFilter.Secondary;
         bool showSpecial = currentFilter is InventoryFilter.All or InventoryFilter.Special;
 
-        CollectDisplayItems(activeInventory.SecondaryGems, g => g.PickupOrder, showSecondary, displayItems);
-        CollectDisplayItems(activeInventory.GearInstances, g => g.PickupOrder, showGearAndWeapons, displayItems);
-        CollectDisplayItems(activeInventory.PrimaryGems, g => g.PickupOrder, showPrimary, displayItems);
-        CollectDisplayItems(activeInventory.Weapons, w => w.PickupOrder, showGearAndWeapons, displayItems);
-        CollectDisplayItems(activeInventory.KeyInstances, k => k.PickupOrder, showSpecial, displayItems);
-        CollectLoreDisplayItems(activeInventory.LoreItemInstances, showSpecial, displayItems);
+        InventoryItemSorter.HideEquippedFlags hideFlags = new InventoryItemSorter.HideEquippedFlags
+        {
+            Gear = hideEquippedGear,
+            Weapons = hideEquippedWeapons,
+            Gems = hideEquippedGems,
+            Skills = hideEquippedSkills
+        };
 
-        SortDisplayItems(displayItems);
+        InventoryItemSorter.Collect(Eq, activeInventory.SecondaryGems, g => g.PickupOrder, showSecondary, hideFlags, displayItems);
+        InventoryItemSorter.Collect(Eq, activeInventory.GearInstances, g => g.PickupOrder, showGearAndWeapons, hideFlags, displayItems);
+        InventoryItemSorter.Collect(Eq, activeInventory.PrimaryGems, g => g.PickupOrder, showPrimary, hideFlags, displayItems);
+        InventoryItemSorter.Collect(Eq, activeInventory.Weapons, w => w.PickupOrder, showGearAndWeapons, hideFlags, displayItems);
+        InventoryItemSorter.Collect(Eq, activeInventory.KeyInstances, k => k.PickupOrder, showSpecial, hideFlags, displayItems);
+        InventoryItemSorter.CollectLore(activeInventory.LoreItemInstances, showSpecial, displayItems);
+
+        InventoryItemSorter.Sort(displayItems);
 
         UpdateEmptyState(displayItems.Count == 0);
 
-        foreach (DisplayItem entry in displayItems)
+        foreach (InventoryItemSorter.DisplayItem entry in displayItems)
         {
             GameObject newSlot = Instantiate(slotPrefab, slotContainer);
             if (newSlot.TryGetComponent(out InventorySlot slotScript))
@@ -1402,16 +860,15 @@ public class InventoryDisplay : GameUI.UIWindow
 
         LayoutRebuilder.ForceRebuildLayoutImmediate(slotContainer as RectTransform);
 
-        BuildSlotNavigation();
+        Navigator.Build();
         UpdateDeleteWorseButton();
 
         if (scrollToTopOnRefresh)
         {
             scrollToTopOnRefresh = false;
-            isScrolling = false;
-            if (scrollRect != null) scrollRect.verticalNormalizedPosition = 1f;
+            Navigator.ScrollToTop();
         }
 
-        if (hadSlotSelected) { RestoreSelectedSlot(rememberedSlotIndex); }
+        if (hadSlotSelected) { Navigator.RestoreSelectedSlot(Navigator.RememberedSlotIndex); }
     }
 }

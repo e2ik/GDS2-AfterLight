@@ -50,24 +50,7 @@ public class FadeCanvasController : MonoBehaviour, IFadeService
 
     private IEnumerator FadeRoutine(float targetAlpha, float duration)
     {
-        float startAlpha = canvasGroup.alpha;
-
-        if (duration <= 0f)
-        {
-            canvasGroup.alpha = targetAlpha;
-            fadeRoutine = null;
-            yield break;
-        }
-
-        float t = 0f;
-        while (t < duration)
-        {
-            t += Time.unscaledDeltaTime;
-            canvasGroup.alpha = Mathf.Lerp(startAlpha, targetAlpha, t / duration);
-            yield return null;
-        }
-
-        canvasGroup.alpha = targetAlpha;
+        yield return CanvasFader.Fade(canvasGroup, targetAlpha, duration);
         fadeRoutine = null;
     }
 }

@@ -78,6 +78,11 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float hazardousStaggerDuration = 0.3f;
     public float BounceDuration => hitResponse != null ? hitResponse.BounceDuration : 0.2f;
 
+    [Header("Heal Settings")]
+    [SerializeField] private int healMaxCharges = 3;
+    [SerializeField] private float healAmount = 70f;
+    [SerializeField] private EventReference healSound;
+
     [Header("Edge Climb Settings")]
     [Tooltip("Where the player is placed when the climb starts, relative to the ledge corner (x is mirrored by facing).")]
     [SerializeField] private Vector2 climbStartOffset;
@@ -130,7 +135,7 @@ public class PlayerController : MonoBehaviour
 
     private PlayerAnimation playerAnimation;
     private PlayerCombatController combat;
-    private PlayerHeals heals;
+    private PlayerHealController heals;
     private PlayerStats stats;
     private PlayerHitResponse hitResponse;
     private PlayerPhysicsChecks physicsChecks;
@@ -149,8 +154,6 @@ public class PlayerController : MonoBehaviour
     public bool IsGrounded => motor != null && motor.IsGrounded;
     public bool IsOnDropPlatform => motor != null && motor.IsOnDropPlatform;
     public bool IsWallSliding => wall != null && wall.IsWallSliding;
-    private bool isWallSliding => wall != null && wall.IsWallSliding;
-    private bool isWallJumping => wall != null && wall.IsWallJumping;
     public bool IsDashing => dash != null && dash.IsDashing;
     public bool IsDashLocked => dash != null && dash.IsDashLocked;
     public bool IsDirectionalDash => dash != null && dash.IsDirectionalDash;
@@ -162,8 +165,8 @@ public class PlayerController : MonoBehaviour
     public bool IsDirectionalDashInvulnerable => dash != null && dash.IsDirectionalDashInvulnerable;
     public bool IsInvulnerable => dash != null && dash.IsInvulnerable;
     public bool IsClimbing => climb != null && climb.IsClimbing;
-    private bool isClimbing => climb != null && climb.IsClimbing;
     public bool IsHealing => isHealing;
+    public PlayerHealController Heals => heals;
     public Bounds BodyBounds => Application.isPlaying ? (motor != null ? motor.CachedBounds : ComputePlayerBounds()) : ComputePlayerBounds();
 
     // Lazy so edit-mode reads (inspector BodyBounds, gizmos) work before Awake has run.
@@ -182,10 +185,10 @@ public class PlayerController : MonoBehaviour
     internal bool BoundsIgnoreTriggers => boundsIgnoreTriggers;
     internal LayerMask GroundLayerField => groundLayer;
     internal bool IsDead => stats != null && stats.IsDead;
-    internal bool IsGravityZeroed => gravityZeroLockActive || isClimbing;
+    internal bool IsGravityZeroed => gravityZeroLockActive || IsClimbing;
     internal float LastMoveHorizontal => lastMoveHorizontal;
     internal float LastJumpTime => brain != null ? brain.LastJumpTime : float.NegativeInfinity;
-    internal bool IsWallJumping => isWallJumping;
+    internal bool IsWallJumping => wall != null && wall.IsWallJumping;
     internal Vector2 LastHitPoint => motor != null ? motor.LastHitPoint : Vector2.zero;
     internal Collider2D RawGroundCollider => motor != null ? motor.RawGroundCollider : null;
     internal Vector2 CurrentSurfaceNormal => motor != null ? motor.CurrentSurfaceNormal : Vector2.up;
@@ -253,8 +256,8 @@ public class PlayerController : MonoBehaviour
             if (rb != null && rb.linearVelocityY <= 0.01f) return "grounded";
         }
         if (IsDashing) return "dashing";
-        if (isWallSliding) return "wall sliding";
-        if (isClimbing) return "climbing";
+        if (IsWallSliding) return "wall sliding";
+        if (IsClimbing) return "climbing";
         if (hurtHoldActive) return "hurt";
         if (combat.IsPlunging) return "plunging again";
         if (combat.IsAttacking) return "attacking";
@@ -277,8 +280,8 @@ public class PlayerController : MonoBehaviour
         Player player = GetComponent<Player>();
         playerAnimation = player.Animation;
         combat = player.CombatController;
-        heals = player.Heals;
         stats = player.Stats;
+        heals = new PlayerHealController(stats, healMaxCharges, healAmount, healSound);
         hitResponse = GetComponent<PlayerHitResponse>() ?? gameObject.AddComponent<PlayerHitResponse>();
         rb = GetComponent<Rigidbody2D>();
         playerColliders = GetComponentsInChildren<Collider2D>(true);
@@ -507,13 +510,13 @@ public class PlayerController : MonoBehaviour
 
     public bool CanMove() => (InputEnabled || IsScriptedWalking)
                              && !IsMovementFrozen
-                             && !isWallJumping
+                             && !IsWallJumping
                              && !IsDashing
                              && !isStaggered
-                             && !isWallSliding
+                             && !IsWallSliding
                              && !IsMovementLockedBySkill
                              && !combat.IsPlunging
-                             && !isClimbing
+                             && !IsClimbing
                              && !isHealing;
 
     public bool IsWallSlideBlocked => wall != null && wall.IsWallSlideBlocked;

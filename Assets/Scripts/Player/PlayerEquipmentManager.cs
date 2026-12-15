@@ -35,6 +35,7 @@ public class PlayerEquipmentManager : MonoBehaviour
     private PlayerCombatController combatController;
     private PlayerInventoryManager inventory;
     private PlayerStats playerStats;
+    private PlayerController playerController;
 
     public WeaponInstance EquippedWeapon => equippedWeapon;
     public PrimaryGemBehaviourDefinition SpecialAttackDef => specialAttackDef;
@@ -48,6 +49,7 @@ public class PlayerEquipmentManager : MonoBehaviour
         combatController = GetComponent<PlayerCombatController>();
         inventory = GetComponent<PlayerInventoryManager>();
         playerStats = GetComponent<PlayerStats>();
+        playerController = GetComponent<PlayerController>();
         InitializeGearSlots();
     }
 
@@ -323,7 +325,7 @@ public class PlayerEquipmentManager : MonoBehaviour
         AttackContext context = new AttackContext
         {
             PlayerGO = gameObject,
-            PlayerController = gameObject.GetComponent<PlayerController>(),
+            PlayerController = playerController,
             Combat = combatController,
             BaseAttackDamage = scaledAttackDamage,
             BaseAttackCrit = totalCrit,

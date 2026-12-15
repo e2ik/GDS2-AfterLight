@@ -30,8 +30,7 @@ public class Player : MonoBehaviour
     private PlayerAnimation _animation;
     public PlayerAnimation Animation => _animation ??= GetComponent<PlayerAnimation>();
 
-    private PlayerHeals _heals;
-    public PlayerHeals Heals => _heals ??= GetComponent<PlayerHeals>();
+    public PlayerHealController Heals => Controller.Heals;
 
     private void OnEnable()
     {

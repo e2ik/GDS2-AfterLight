@@ -17,29 +17,13 @@ public class EquipmentDisplay : MonoBehaviour
     {
         BindService();
         RefreshEquipmentUI();
-        StartCoroutine(RebindAfterServiceSwap());
+        ServiceRebind.Start(this, () => Eq, () => isActiveAndEnabled, _ => { BindService(); RefreshEquipmentUI(); });
     }
 
     private void OnDisable() => UnbindManager();
 
     private void OnDestroy() => UnbindManager();
 
-    private IEnumerator RebindAfterServiceSwap()
-    {
-        IEquipmentService bound = null;
-        while (isActiveAndEnabled)
-        {
-            yield return new WaitForSecondsRealtime(0.25f);
-            if (!isActiveAndEnabled) yield break;
-
-            IEquipmentService current = Eq;
-            if (ReferenceEquals(current, bound)) continue;
-
-            bound = current;
-            BindService();
-            RefreshEquipmentUI();
-        }
-    }
 
     private void BindService()
     {

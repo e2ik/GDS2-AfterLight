@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace Tutorial
 {
-    public class TutorialExplainerUI : MonoBehaviour
+    public class TutorialExplainerUI : DeviceListener
     {
         [SerializeField] private UIWindowAnimator windowAnimator;
         [SerializeField] private TMP_Text promptLabel;
@@ -100,7 +100,6 @@ namespace Tutorial
         private void OnEnable()
         {
             TrySubscribe();
-            if (Services.TryGet(out EventBus bus)) bus.Subscribe<DeviceChanged>(HandleDeviceChanged);
             InputSystem.onActionChange += HandleActionChange;
 
             if (continueAction != null && continueAction.action != null)
@@ -113,7 +112,6 @@ namespace Tutorial
         private void OnDisable()
         {
             Unsubscribe();
-            if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<DeviceChanged>(HandleDeviceChanged);
             InputSystem.onActionChange -= HandleActionChange;
 
             if (continueAction != null && continueAction.action != null)
@@ -253,7 +251,7 @@ namespace Tutorial
             if (layoutRoot != null) LayoutRebuilder.ForceRebuildLayoutImmediate(layoutRoot);
         }
 
-        private void HandleDeviceChanged(DeviceChanged evt)
+        protected override void Apply()
         {
             if (!string.IsNullOrEmpty(rawPromptText)) ApplyPromptText();
         }

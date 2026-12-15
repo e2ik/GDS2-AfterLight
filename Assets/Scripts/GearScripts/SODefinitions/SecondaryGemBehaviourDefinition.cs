@@ -25,7 +25,7 @@ public enum PassiveType
 }
 
 [CreateAssetMenu(fileName = "SecondaryGemBehaviourDefintion", menuName = "ScriptableObjects/SecondaryGemBehaviourDefinition")]
-public abstract class SecondaryGemBehaviourDefinition : InventoryItemBase, ISecondaryGemBehaviour
+public abstract class SecondaryGemBehaviourDefinition : RarityGearDefinition<SecondaryGemInstance>, ISecondaryGemBehaviour
 {
     public string TemplateID;
     public SGemType GemType;
@@ -53,17 +53,7 @@ public abstract class SecondaryGemBehaviourDefinition : InventoryItemBase, ISeco
     public abstract void Modify(ref AttackContext context, SecondaryGemInstance instance);
     public abstract PassiveType GetPassiveType(SecondaryGemInstance instance);
 
-    public SecondaryGemInstance CreateInstance(ERarity rarity) => Roll(RarityLineRoller.Fixed(rarity));
-
-    public SecondaryGemInstance Roll(RarityLineRoller roller)
-    {
-        SecondaryGemInstance instance = CreateInstance(roller);
-        instance.Rarity = roller.Final;
-        instance.LineRarities = new System.Collections.Generic.List<ERarity>(roller.Lines);
-        return instance;
-    }
-
-    protected virtual SecondaryGemInstance CreateInstance(RarityLineRoller roller)
+    protected override SecondaryGemInstance CreateInstance(RarityLineRoller roller)
     {
         SecondaryGemInstance newInstance = new SecondaryGemInstance
         {
@@ -75,5 +65,11 @@ public abstract class SecondaryGemBehaviourDefinition : InventoryItemBase, ISeco
             pickupSound = basicPickupSound
         };
         return newInstance;
+    }
+
+    protected override void ApplyRarity(SecondaryGemInstance instance, RarityLineRoller roller)
+    {
+        instance.Rarity = roller.Final;
+        instance.LineRarities = new System.Collections.Generic.List<ERarity>(roller.Lines);
     }
 }

@@ -17,4 +17,6 @@ public abstract class InventoryItemBase : ScriptableObject
     public int maxRareValue;
     public int maxEpicValue;
     public int maxLegendaryValue;
+
+    public virtual object Roll(RarityLineRoller roller) => null;
 }

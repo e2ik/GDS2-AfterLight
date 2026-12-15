@@ -164,7 +164,7 @@ namespace GameUI
         private PlayerStats stats;
         private PlayerCombatController combat;
         private PlayerEquipmentManager equipment;
-        private PlayerHeals heals;
+        private PlayerHealController heals;
         private PlayerController controller;
         private bool isReadyToUse;
 

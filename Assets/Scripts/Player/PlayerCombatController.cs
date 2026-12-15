@@ -61,10 +61,7 @@ public class PlayerCombatController : MonoBehaviour
     [SerializeField, Min(0f)] private float debugPreviewRange = 2f;
     [SerializeField] private bool blockAttacksThroughWalls = true;
     [SerializeField] private LayerMask attackBlockMask;
-    private readonly RaycastHit2D[] attackBlockHits = new RaycastHit2D[8];
-    private static readonly Collider2D[] attackCircleHits = new Collider2D[32];
-    private static readonly Collider2D[] attackBoxHits = new Collider2D[32];
-    private static readonly List<Collider2D> hitColliders = new List<Collider2D>();
+    private PlayerAttackReach reach;
     [SerializeField] private float attackDuration = 0.3f;
     [SerializeField] private float attackCoolDown = 0.2f;
     [SerializeField] private float attackBufferTime = 0.15f;
@@ -185,6 +182,20 @@ public class PlayerCombatController : MonoBehaviour
 
     private Player player;
     private PlayerController movement;
+    private PlayerSecondaryGemController Gems;
+
+    internal bool AttackGemHyperArmor => attackGemHyperArmor;
+    internal float AttackGemAttackSpeedBonus => attackGemAttackSpeedBonus;
+    internal float AttackGemCooldownReduction => attackGemCooldownReduction;
+    internal float AttackGemModifierBonus => attackGemModifierBonus;
+    internal float SkillGemModifierBonus => skillGemModifierBonus;
+    internal float AttackCoolDown => attackCoolDown;
+    internal bool ReflectGemParriesHeavy => reflectGemParriesHeavy;
+    internal float ReflectBonusPerDefense => reflectBonusPerDefense;
+    internal float MaxDefenseReflectMultiplier => maxDefenseReflectMultiplier;
+    internal SkillHyperArmorCombo[] SkillHyperArmorCombos => skillHyperArmorCombos;
+    internal void GainGemEnergy(float amount) => GainGemEnergyPublic(amount);
+    internal bool IsChargingSkill => isChargingSkill;
 
     public bool IsAttacking => isAttacking;
     public bool AttackStartedGrounded => attackStartedGrounded;
@@ -237,6 +248,15 @@ public class PlayerCombatController : MonoBehaviour
     {
         player = GetComponent<Player>();
         movement = player.Controller;
+        Gems = new PlayerSecondaryGemController(this, player);
+        reach = new PlayerAttackReach
+        {
+            EnemyLayer = enemyLayer,
+            AttackBlockMask = attackBlockMask,
+            BlockAttacksThroughWalls = blockAttacksThroughWalls,
+            DebugReach = debugAttackReach,
+            DebugLineDuration = debugLineDuration
+        };
     }
 
     private void Start()
@@ -680,18 +700,11 @@ public class PlayerCombatController : MonoBehaviour
             attackRange = Vector2.one * lastAttackRadius * 2f;
             lastAttackWasCircle = true;
 
-            ContactFilter2D filter = new ContactFilter2D { useTriggers = true, useLayerMask = true, layerMask = enemyLayer };
-            int circleCount = Physics2D.OverlapCircle(attackCenter, lastAttackRadius, filter, attackCircleHits);
-            if (circleCount > 0)
+            List<Collider2D> circleHits = reach.ResolveCircle(attackCenter, lastAttackRadius);
+            if (circleHits.Count > 0)
             {
                 AttackContext context = player.Equipment.GetModifiedAttackContext(isAttack: true);
-                hitColliders.Clear();
-                for (int i = 0; i < circleCount; i++)
-                {
-                    Collider2D col = attackCircleHits[i];
-                    if (col != null) hitColliders.Add(col);
-                }
-                HitEnemy(hitColliders, context);
+                HitEnemy(circleHits, context);
             }
         }
         else if (attackDir != Vector2.down)
@@ -703,21 +716,14 @@ public class PlayerCombatController : MonoBehaviour
 
             attackRange = isHorizontal ? new Vector2(weaponRange, attackWidth) : new Vector2(attackWidth, weaponRange);
             attackCenter = (Vector2)attackOrigin.position + attackDir * (weaponRange * 0.5f);
-            ClampAttackToBodyBottom();
-            if (isHorizontal) ClampAttackToBodyTop();
+            if (clampAttackToBodyBottom) reach.ClampBottom(ref attackCenter, ref attackRange, movement.BodyBounds, attackBottomPadding);
+            if (isHorizontal && clampAttackToBodyTop) reach.ClampTop(ref attackCenter, ref attackRange, movement.BodyBounds, attackTopPadding);
 
-            ContactFilter2D filter = new ContactFilter2D { useTriggers = true, useLayerMask = true, layerMask = enemyLayer };
-            int boxCount = Physics2D.OverlapBox(attackCenter, attackRange, 0f, filter, attackBoxHits);
-            if (boxCount > 0)
+            List<Collider2D> boxHits = reach.ResolveBox(attackCenter, attackRange);
+            if (boxHits.Count > 0)
             {
                 AttackContext context = player.Equipment.GetModifiedAttackContext(isAttack: true);
-                hitColliders.Clear();
-                for (int i = 0; i < boxCount; i++)
-                {
-                    Collider2D col = attackBoxHits[i];
-                    if (col != null) hitColliders.Add(col);
-                }
-                HitEnemy(hitColliders, context);
+                HitEnemy(boxHits, context);
             }
         }
         else
@@ -759,7 +765,7 @@ public class PlayerCombatController : MonoBehaviour
             attackCenter = (Vector2)attackOrigin.position + Vector2.down * (weaponRange * 0.5f);
             Collider2D[] enemiesInRange = Physics2D.OverlapBoxAll(attackCenter, attackRange, 0f, enemyLayer);
 
-            List<Collider2D> validHurtboxes = FilterHurtboxes(enemiesInRange);
+            List<Collider2D> validHurtboxes = reach.FilterHurtboxes(enemiesInRange, transform.root, movement.BodyBounds);
 
             if (validHurtboxes.Count > 0)
             {
@@ -772,7 +778,7 @@ public class PlayerCombatController : MonoBehaviour
                 float plungeDmgMultiplier = Mathf.Clamp(adjusted, 0f, plungeDmgMaxMultiplier);
                 AttackContext context = player.Equipment.GetModifiedAttackContext(isAttack: true);
                 HitEnemy(validHurtboxes, context, plungeDmgMultiplier);
-                Vector2 bouncePoint = GetClosestBouncePoint(validHurtboxes);
+                Vector2 bouncePoint = reach.ClosestBouncePoint(attackCenter, validHurtboxes);
                 float side = transform.position.x >= bouncePoint.x ? 1f : -1f;
                 Vector2 bounceDir = new Vector2(side * plungeBounceSideAmount, 1f).normalized;
                 movement.ApplyBounceImpulseInDirection(bounceDir, plungeBounceForce);
@@ -791,105 +797,6 @@ public class PlayerCombatController : MonoBehaviour
 
         plungeCoroutine = null;
         EndAttack();
-    }
-
-    private void ClampAttackToBodyBottom()
-    {
-        if (!clampAttackToBodyBottom || movement == null) return;
-
-        float minY = movement.BodyBounds.min.y + attackBottomPadding;
-        float bottom = attackCenter.y - attackRange.y * 0.5f;
-        if (bottom >= minY) return;
-
-        float top = attackCenter.y + attackRange.y * 0.5f;
-        bottom = Mathf.Min(minY, top - 0.01f);
-        attackRange.y = top - bottom;
-        attackCenter.y = (top + bottom) * 0.5f;
-    }
-
-    private void ClampAttackToBodyTop()
-    {
-        if (!clampAttackToBodyTop || movement == null) return;
-
-        float maxY = movement.BodyBounds.max.y + attackTopPadding;
-        float top = attackCenter.y + attackRange.y * 0.5f;
-        if (top <= maxY) return;
-
-        float bottom = attackCenter.y - attackRange.y * 0.5f;
-        top = Mathf.Max(maxY, bottom + 0.01f);
-        attackRange.y = top - bottom;
-        attackCenter.y = (top + bottom) * 0.5f;
-    }
-
-    private bool IsAttackBlocked(Collider2D target)
-    {
-        if (!blockAttacksThroughWalls || attackBlockMask.value == 0 || movement == null) return false;
-
-        Bounds body = movement.BodyBounds;
-        Vector2 targetPoint = target.ClosestPoint(body.center);
-        float inset = Mathf.Min(0.1f, body.extents.y * 0.5f);
-        Vector2 start = new Vector2(body.center.x, Mathf.Clamp(targetPoint.y, body.min.y + inset, body.max.y - inset));
-        if ((targetPoint - start).sqrMagnitude < 0.0001f) return false;
-
-        ContactFilter2D filter = new ContactFilter2D { useTriggers = false, useLayerMask = true, layerMask = attackBlockMask };
-        int count = Physics2D.Linecast(start, targetPoint, filter, attackBlockHits);
-
-        for (int i = 0; i < count; i++)
-        {
-            Collider2D hit = attackBlockHits[i].collider;
-            if (hit == null || hit.transform.IsChildOf(transform.root)) continue;
-            if (hit.transform.root == target.transform.root) continue;
-            if (IsPassThroughBlocker(hit)) continue;
-            if (debugAttackReach)
-            {
-                Debug.DrawLine(start, attackBlockHits[i].point, Color.red, debugLineDuration);
-                Debug.DrawLine(attackBlockHits[i].point, targetPoint, new Color(1f, 0.5f, 0f), debugLineDuration);
-            }
-            return true;
-        }
-
-        if (debugAttackReach) Debug.DrawLine(start, targetPoint, Color.green, debugLineDuration);
-        return false;
-    }
-
-    private static bool IsPassThroughBlocker(Collider2D col)
-    {
-        return col.usedByEffector
-               || col.GetComponentInParent<PlatformEffector2D>() != null
-               || col.GetComponentInParent<DropThroughPlatform>() != null
-               || col.GetComponentInParent<AirOnlyCollisionPlatform>() != null;
-    }
-
-    private List<Collider2D> FilterHurtboxes(Collider2D[] colliders)
-    {
-        List<Collider2D> valid = new List<Collider2D>();
-        foreach (var col in colliders)
-        {
-            if (col.CompareTag("EnemyHurtBox") && col.transform.root.TryGetComponent(out EnemyHealth _) && !IsAttackBlocked(col))
-            {
-                valid.Add(col);
-            }
-        }
-        return valid;
-    }
-
-    private Vector2 GetClosestBouncePoint(List<Collider2D> enemiesInRange)
-    {
-        Vector2 origin = attackCenter;
-        Vector2 closest = enemiesInRange[0].transform.position;
-        float closestDist = ((Vector2)enemiesInRange[0].transform.position - origin).sqrMagnitude;
-
-        for (int i = 1; i < enemiesInRange.Count; i++)
-        {
-            float dist = ((Vector2)enemiesInRange[i].transform.position - origin).sqrMagnitude;
-            if (dist < closestDist)
-            {
-                closest = enemiesInRange[i].transform.position;
-                closestDist = dist;
-            }
-        }
-
-        return closest;
     }
 
     public void CancelPlunge()
@@ -935,7 +842,7 @@ public class PlayerCombatController : MonoBehaviour
         {
             if (col.CompareTag("EnemyHurtBox") && col.transform.root.TryGetComponent(out EnemyHealth enemyHealth))
             {
-                if (!enemiesHitThisAttack.Contains(enemyHealth) && !IsAttackBlocked(col))
+                if (!enemiesHitThisAttack.Contains(enemyHealth) && !reach.IsBlocked(col, transform.root, movement.BodyBounds))
                 {
                     enemiesHitThisAttack.Add(enemyHealth);
 
@@ -1190,157 +1097,30 @@ public class PlayerCombatController : MonoBehaviour
 
     #region SecondaryGem Logic
 
-    public bool HasAttackHyperArmor =>
-        (attackGemHyperArmor && (isAttacking || isSkilling || isChargingSkill) && HasAttackGem())
-        || HasSkillComboHyperArmor;
+    public bool HasAttackHyperArmor => Gems.HasAttackHyperArmor;
+    public bool HasSkillComboHyperArmor => Gems.HasSkillComboHyperArmor;
+    public float AttackSpeedMultiplier => Gems.AttackSpeedMultiplier;
+    public bool CanParryHeavy => Gems.CanParryHeavy;
 
-    public bool HasSkillComboHyperArmor => (isSkilling || isChargingSkill) && MatchesSkillHyperArmorCombo();
+    private bool HasAttackGem() => Gems.HasAttackGem;
+    private float EffectiveAttackCooldown => Gems.EffectiveAttackCooldown;
+    private float GetAttackModifierBonus() => Gems.GetAttackModifierBonus();
+    private float GetSkillModifierBonus() => Gems.GetSkillModifierBonus();
 
-    private SecondaryGemInstance EquippedSecondaryGem =>
-        player != null && player.Equipment != null ? player.Equipment.SecondaryGem : null;
+    public void CheckEnergyChargePassive(bool isAttack, AttackContext context) => Gems.CheckEnergyChargePassive(isAttack, context);
+    public void TryModifyParry(float incomingDamage, Collider2D col) => Gems.TryModifyParry(incomingDamage, col);
 
-    private bool MatchesSkillHyperArmorCombo()
-    {
-        if (skillHyperArmorCombos == null || skillHyperArmorCombos.Length == 0 || player == null || player.Equipment == null) return false;
-
-        PrimaryGemBehaviourDefinition skill = player.Equipment.SpecialAttackDef;
-        SecondaryGemInstance gem = EquippedSecondaryGem;
-        if (skill == null || gem == null || string.IsNullOrEmpty(gem.InstTemplateID)) return false;
-
-        SecondaryGemBehaviourDefinition gemDef = GameDatabase.GetSecondaryTemplateFromID(gem.InstTemplateID);
-        if (gemDef == null) return false;
-
-        foreach (SkillHyperArmorCombo combo in skillHyperArmorCombos)
-        {
-            if (combo != null && combo.skillGem == skill && combo.secondaryGem == gemDef) return true;
-        }
-
-        return false;
-    }
-
-    private bool HasAttackGem() => HasGemOfType(SGemType.Attack);
-
-    public float AttackSpeedMultiplier => HasAttackGem() ? 1f + attackGemAttackSpeedBonus : 1f;
-
-    private float EffectiveAttackCooldown => HasAttackGem() ? attackCoolDown * (1f - attackGemCooldownReduction) : attackCoolDown;
-
-    private bool HasGemOfType(SGemType type)
-    {
-        SecondaryGemInstance gem = EquippedSecondaryGem;
-        return gem != null && !string.IsNullOrEmpty(gem.InstTemplateID) && gem.Type == type;
-    }
-
-    private float GetAttackModifierBonus()
-    {
-        SecondaryGemInstance gem = EquippedSecondaryGem;
-        bool hasAttackGem = gem != null && !string.IsNullOrEmpty(gem.InstTemplateID) && gem.Type == SGemType.Attack;
-        return hasAttackGem ? attackGemModifierBonus : 0f;
-    }
-
-    private float GetSkillModifierBonus()
-    {
-        SecondaryGemInstance gem = EquippedSecondaryGem;
-        bool hasSkillGem = gem != null && !string.IsNullOrEmpty(gem.InstTemplateID) && gem.Type == SGemType.Skill;
-        return hasSkillGem ? skillGemModifierBonus : 0f;
-    }
-
-    public void CheckEnergyChargePassive(bool isAttack, AttackContext context)
-    {
-        SecondaryGemInstance gem = EquippedSecondaryGem;
-        if (gem == null || string.IsNullOrEmpty(gem.InstTemplateID)) return;
-
-        if ((gem.Type == SGemType.Attack && isAttack)
-            || gem.Type == SGemType.Skill && !isAttack)
-        {
-            GainGemEnergy(context.ChargeAmount);
-        }
-    }
-
-    private void GainGemEnergy(float amount)
+    private void GainGemEnergyPublic(float amount)
     {
         if (amount <= 0f) return;
-
         ChargeSkillMeter(amount);
         OnGemEnergyGained?.Invoke(amount);
         Services.Get<EventBus>().Publish(new GemEnergyGained(this, amount));
     }
 
-    public bool CanParryHeavy
-    {
-        get
-        {
-            if (!reflectGemParriesHeavy || player == null || player.Equipment == null) return false;
-
-            var secondaryGem = EquippedSecondaryGem;
-            if (secondaryGem == null || string.IsNullOrEmpty(secondaryGem.InstTemplateID) || secondaryGem.Type != SGemType.Parry)
-                return false;
-
-            var secondaryDef = GameDatabase.GetSecondaryTemplateFromID(secondaryGem.InstTemplateID);
-            return secondaryDef != null && secondaryDef.GetPassiveType(secondaryGem) == PassiveType.Reflect;
-        }
-    }
-
-    public void TryModifyParry(float incomingDamage, Collider2D col)
-    {
-        var secondaryGem = EquippedSecondaryGem;
-
-        if (secondaryGem == null || string.IsNullOrEmpty(secondaryGem.InstTemplateID) || secondaryGem.Type != SGemType.Parry)
-            return;
-
-        var secondaryDef = GameDatabase.GetSecondaryTemplateFromID(secondaryGem.InstTemplateID);
-        if (secondaryDef == null) return;
-
-        switch (secondaryDef.GetPassiveType(secondaryGem))
-        {
-            case PassiveType.Energy:
-                GainGemEnergy(secondaryGem.InstRolledChargeAmount);
-                break;
-            case PassiveType.Reflect:
-                TryReflectDmg(secondaryDef, col, incomingDamage);
-                break;
-        }
-    }
-
-    private float GetDefenseReflectMultiplier()
-    {
-        float defense = player != null && player.Stats != null ? player.Stats.TotalDefense : 0f;
-        return Mathf.Min(1f + Mathf.Max(0f, defense) * reflectBonusPerDefense, maxDefenseReflectMultiplier);
-    }
-
-    private static EnemyHealth ResolveReflectTarget(Collider2D col)
-    {
-        var projectile = col.GetComponentInParent<Enemies.ProjectileScripts.Projectile>();
-        if (projectile != null)
-        {
-            if (projectile.Owner == null) return null;
-            EnemyHealth ownerHealth = projectile.Owner.GetComponentInParent<EnemyHealth>();
-            return ownerHealth != null ? ownerHealth : projectile.Owner.root.GetComponentInChildren<EnemyHealth>();
-        }
-
-        if (col.transform.root.TryGetComponent(out EnemyHealth rootHealth)) return rootHealth;
-        return col.GetComponentInParent<EnemyHealth>();
-    }
-
-    private void TryReflectDmg(SecondaryGemBehaviourDefinition behaviourDefinition, Collider2D col, float incomingDamage)
-    {
-        if (col == null) return;
-        EnemyHealth enemyHealth = ResolveReflectTarget(col);
-        if (enemyHealth != null)
-        {
-            AttackContext context = new AttackContext
-            {
-                BaseAttackDamage = incomingDamage,
-                DamageType = EDamageType.Reflect
-            };
-
-            behaviourDefinition.Modify(ref context, EquippedSecondaryGem);
-            context.BaseAttackDamage *= GetDefenseReflectMultiplier();
-            int reflectDmg = Mathf.Max(1, Mathf.RoundToInt(context.BaseAttackDamage));
-            enemyHealth.ApplyHit(reflectDmg, context);
-        }
-    }
-
     #endregion
+
+
 
     #region Input Handlers & Animator Hooks
 

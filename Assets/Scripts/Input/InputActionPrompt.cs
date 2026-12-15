@@ -7,7 +7,7 @@ using UnityEngine.InputSystem.Controls;
 using UnityEngine.UI;
 
 [ExecuteAlways]
-public class InputActionPrompt : MonoBehaviour, IPointerClickHandler
+public class InputActionPrompt : DeviceListener, IPointerClickHandler
 {
     [SerializeField] private InputActionReference action;
     [SerializeField] private InputIconDatabase icons;
@@ -51,17 +51,16 @@ public class InputActionPrompt : MonoBehaviour, IPointerClickHandler
 
     private void OnEnable()
     {
-        if (Services.TryGet(out EventBus bus)) bus.Subscribe<DeviceChanged>(HandleDeviceChanged);
         InputSystem.onActionChange += HandleActionChange;
-        Refresh();
     }
 
     private void OnDisable()
     {
-        if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<DeviceChanged>(HandleDeviceChanged);
         InputSystem.onActionChange -= HandleActionChange;
         clickRoutine = null;
     }
+
+    protected override void Apply() => Refresh();
 
     public void OnPointerClick(PointerEventData eventData)
     {
@@ -242,7 +241,6 @@ public class InputActionPrompt : MonoBehaviour, IPointerClickHandler
         Refresh();
     }
 
-    private void HandleDeviceChanged(DeviceChanged evt) => Refresh();
 
     private void HandleActionChange(object obj, InputActionChange change)
     {
