@@ -96,7 +96,7 @@ public class PlayerMotor
         if (ignore)
         {
             hazardCollidersIgnoredOnDeath.Clear();
-            foreach (HazardObj hazard in Object.FindObjectsByType<HazardObj>(FindObjectsSortMode.None))
+            foreach (HazardObj hazard in Object.FindObjectsByType<HazardObj>())
                 foreach (Collider2D col in hazard.GetComponentsInChildren<Collider2D>())
                     if (col != null && !col.isTrigger) hazardCollidersIgnoredOnDeath.Add(col);
         }

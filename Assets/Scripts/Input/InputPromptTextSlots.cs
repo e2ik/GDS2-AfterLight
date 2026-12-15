@@ -258,7 +258,7 @@ public class InputPromptTextSlots : MonoBehaviour
         InputIconDatabase icons = InputManager.Icons;
         if (icons != null && icons.Actions != null) return resolvedActions = icons.Actions;
 
-        PlayerInput playerInput = FindFirstObjectByType<PlayerInput>();
+        PlayerInput playerInput = FindAnyObjectByType<PlayerInput>();
         if (playerInput != null) resolvedActions = playerInput.actions;
         return resolvedActions;
     }

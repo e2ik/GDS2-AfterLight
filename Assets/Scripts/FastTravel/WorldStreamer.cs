@@ -287,8 +287,7 @@ public class WorldStreamer : ServiceMono<IWorldStreamService>, IWorldStreamServi
     private SceneAnchor FindAnchor(string anchorID)
     {
         SceneAnchor[] anchors = UnityEngine.Object.FindObjectsByType<SceneAnchor>(
-            FindObjectsInactive.Include,
-            FindObjectsSortMode.None
+            FindObjectsInactive.Include
         );
 
         foreach (var anchor in anchors)

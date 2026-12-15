@@ -231,7 +231,7 @@ namespace Tutorial
             this.onComplete = onComplete;
             killCount = 0;
 
-            var all = UnityEngine.Object.FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
+            var all = UnityEngine.Object.FindObjectsByType<EnemyHealth>();
             trackedEnemies = string.IsNullOrEmpty(tagFilter)
                 ? all
                 : Array.FindAll(all, e => e.CompareTag(tagFilter));

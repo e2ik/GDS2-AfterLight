@@ -362,7 +362,7 @@ public class TitlePlayerController : MonoBehaviour
 
         Button[] buttons = menuRoot != null
             ? menuRoot.GetComponentsInChildren<Button>(true)
-            : FindObjectsByType<Button>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            : FindObjectsByType<Button>(FindObjectsInactive.Include);
 
         foreach (Button button in buttons)
         {

@@ -71,7 +71,7 @@ namespace Enemies
         bool WinsSortingAgainst(Enemy other)
         {
             if (_owner.IsAttacking != other.IsAttacking) return _owner.IsAttacking;
-            return _owner.GetInstanceID() > other.GetInstanceID();
+            return EntityId.ToULong(_owner.GetEntityId()) > EntityId.ToULong(other.GetEntityId());
         }
     }
 }

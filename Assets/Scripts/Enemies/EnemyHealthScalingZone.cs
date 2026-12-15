@@ -17,7 +17,7 @@ namespace Enemies
         [SerializeField, Min(1f)] private float highAttackMaxMultiplier = 2.5f;
         [SerializeField] private bool debugScaling = false;
 
-        private static readonly Dictionary<int, EnemyHealthScalingZone> zones = new Dictionary<int, EnemyHealthScalingZone>();
+        private static readonly Dictionary<ulong, EnemyHealthScalingZone> zones = new Dictionary<ulong, EnemyHealthScalingZone>();
 
         private bool evaluated;
         private float multiplier = 1f;
@@ -27,14 +27,14 @@ namespace Enemies
 
         private void OnEnable()
         {
-            zones[gameObject.scene.handle] = this;
+            zones[gameObject.scene.handle.GetRawData()] = this;
             evaluated = false;
         }
 
         private void OnDisable()
         {
-            if (zones.TryGetValue(gameObject.scene.handle, out EnemyHealthScalingZone zone) && zone == this)
-                zones.Remove(gameObject.scene.handle);
+            if (zones.TryGetValue(gameObject.scene.handle.GetRawData(), out EnemyHealthScalingZone zone) && zone == this)
+                zones.Remove(gameObject.scene.handle.GetRawData());
         }
 
         private float Evaluate()
@@ -72,7 +72,7 @@ namespace Enemies
 
         public static float GetMultiplier(Scene scene)
         {
-            if (!zones.TryGetValue(scene.handle, out EnemyHealthScalingZone zone) || zone == null) return 1f;
+            if (!zones.TryGetValue(scene.handle.GetRawData(), out EnemyHealthScalingZone zone) || zone == null) return 1f;
             return zone.Evaluate();
         }
     }

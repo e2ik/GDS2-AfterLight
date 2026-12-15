@@ -324,6 +324,6 @@ public class LightRim : MonoBehaviour
 
         lightsDirty = false;
         lights.Clear();
-        lights.AddRange(FindObjectsByType<Light2D>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+        lights.AddRange(FindObjectsByType<Light2D>(FindObjectsInactive.Include));
     }
 }

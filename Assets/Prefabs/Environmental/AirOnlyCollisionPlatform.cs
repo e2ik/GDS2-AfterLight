@@ -38,7 +38,7 @@ public class AirOnlyCollisionPlatform : MonoBehaviour
     {
         if (cachedPlayer == null)
         {
-            cachedPlayer = FindFirstObjectByType<Player>();
+            cachedPlayer = FindAnyObjectByType<Player>();
             if (cachedPlayer == null) return;
             playerColliders = cachedPlayer.GetComponentsInChildren<Collider2D>(true);
             ignoring = false;

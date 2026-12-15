@@ -16,10 +16,11 @@ public class FmodInstanceDebugger : MonoBehaviour
 
     private void Awake()
     {
-#if !UNITY_EDITOR && !DEVELOPMENT_BUILD
-        enabled = false;
-        Destroy(this);
-#endif
+if (!Debug.isDebugBuild)
+        {
+            enabled = false;
+            Destroy(this);
+        }
     }
 
     private void Update()

@@ -187,8 +187,7 @@ public class FastTravelManager : ServiceMono<IFastTravelService>, IFastTravelSer
     public Transform FindAnchorTransform(string anchorID)
     {
         FastTravelSpawnAnchor[] anchors = Object.FindObjectsByType<FastTravelSpawnAnchor>(
-            FindObjectsInactive.Include,
-            FindObjectsSortMode.None
+            FindObjectsInactive.Include
         );
 
         foreach (var anchor in anchors)

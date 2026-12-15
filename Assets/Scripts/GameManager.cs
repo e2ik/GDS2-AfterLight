@@ -174,7 +174,7 @@ public class GameManager : ServiceMono<IGameStateService, IGameConfigService, IG
 
     public void ApplyAreaSide(AreaSide side)
     {
-        SceneAreaState[] areaStates = FindObjectsByType<SceneAreaState>(FindObjectsSortMode.None);
+        SceneAreaState[] areaStates = FindObjectsByType<SceneAreaState>();
         if (areaStates.Length == 0)
         {
             SetAreaSide(side);

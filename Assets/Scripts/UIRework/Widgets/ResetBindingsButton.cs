@@ -38,7 +38,7 @@ namespace GameUI
             var assets = new System.Collections.Generic.HashSet<InputActionAsset>();
             if (actionAsset != null) assets.Add(actionAsset);
 
-            foreach (RebindListBuilder builder in FindObjectsByType<RebindListBuilder>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            foreach (RebindListBuilder builder in FindObjectsByType<RebindListBuilder>(FindObjectsInactive.Include))
             {
                 InputActionAsset builderAsset = builder.ActionAsset;
                 if (builderAsset != null) assets.Add(builderAsset);

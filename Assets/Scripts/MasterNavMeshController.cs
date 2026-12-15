@@ -29,8 +29,8 @@ public class MasterNavMeshController : MonoBehaviour
         public Quaternion SurfaceRotation;
     }
 
-    private readonly Dictionary<(int, int), CachedBake> bakeCache = new Dictionary<(int, int), CachedBake>();
-    private (int, int) pendingCacheKey;
+    private readonly Dictionary<(ulong, int), CachedBake> bakeCache = new Dictionary<(ulong, int), CachedBake>();
+    private (ulong, int) pendingCacheKey;
     private bool pendingCacheValid;
     private Vector3 pendingRootPosition;
     private Vector3 pendingSurfacePosition;
@@ -46,7 +46,7 @@ public class MasterNavMeshController : MonoBehaviour
     private bool subscribedToAreaSide;
     private bool subscribedToStreamer;
     private AsyncOperation pendingBake;
-    private readonly HashSet<int> preparedScenes = new HashSet<int>();
+    private readonly HashSet<ulong> preparedScenes = new HashSet<ulong>();
     private bool teleportRebakeArmed = true;
     private Vector3 lastTeleportCheckPosition;
     private bool hasLastTeleportCheckPosition;
@@ -89,13 +89,13 @@ public class MasterNavMeshController : MonoBehaviour
 
     private void HandleSceneUnloaded(Scene scene)
     {
-        preparedScenes.Remove(scene.handle);
+        preparedScenes.Remove(scene.handle.GetRawData());
 
-        List<(int, int)> stale = new List<(int, int)>();
-        foreach (KeyValuePair<(int, int), CachedBake> pair in bakeCache)
-            if (pair.Key.Item1 == scene.handle) stale.Add(pair.Key);
+        List<(ulong, int)> stale = new List<(ulong, int)>();
+        foreach (KeyValuePair<(ulong, int), CachedBake> pair in bakeCache)
+            if (pair.Key.Item1 == scene.handle.GetRawData()) stale.Add(pair.Key);
 
-        foreach ((int, int) key in stale)
+        foreach ((ulong, int) key in stale)
         {
             if (bakeCache[key].Data != null && (navMeshSurface == null || navMeshSurface.navMeshData != bakeCache[key].Data))
                 Destroy(bakeCache[key].Data);
@@ -105,7 +105,7 @@ public class MasterNavMeshController : MonoBehaviour
 
     private void InvalidateCachedBake(Scene scene)
     {
-        (int, int) key = CacheKey(scene);
+        (ulong, int) key = CacheKey(scene);
         if (!bakeCache.TryGetValue(key, out CachedBake cached)) return;
 
         if (cached.Data != null && (navMeshSurface == null || navMeshSurface.navMeshData != cached.Data))
@@ -120,10 +120,10 @@ public class MasterNavMeshController : MonoBehaviour
         return roots.Length > 0 ? roots[0].transform.position : Vector3.zero;
     }
 
-    private (int, int) CacheKey(Scene scene)
+    private (ulong, int) CacheKey(Scene scene)
     {
         int side = Services.TryGet(out IGameStateService gameState) ? (int)gameState.CurrentAreaSide : 0;
-        return (scene.handle, side);
+        return (scene.handle.GetRawData(), side);
     }
 
     private bool TryUseCachedBake(Scene scene)
@@ -152,7 +152,7 @@ public class MasterNavMeshController : MonoBehaviour
         return true;
     }
 
-    private void StoreBake(NavMeshData data, (int, int) key, Vector3 rootPosition, Vector3 surfacePosition, Quaternion surfaceRotation)
+    private void StoreBake(NavMeshData data, (ulong, int) key, Vector3 rootPosition, Vector3 surfacePosition, Quaternion surfaceRotation)
     {
         if (data == null) return;
         bakeCache[key] = new CachedBake
@@ -334,7 +334,7 @@ public class MasterNavMeshController : MonoBehaviour
             navMeshSurface.transform.position = playerTransform.position;
         }
 
-        if (preparedScenes.Add(scene.handle)) PrepareModifiers(scene);
+        if (preparedScenes.Add(scene.handle.GetRawData())) PrepareModifiers(scene);
 
         if (navMeshSurface == null)
         {
@@ -345,7 +345,7 @@ public class MasterNavMeshController : MonoBehaviour
         if (TryUseCachedBake(scene)) return;
 
         bool caching = UsesBakeCache;
-        (int, int) key = CacheKey(scene);
+        (ulong, int) key = CacheKey(scene);
         Vector3 rootPosition = caching ? GetRootPosition(scene) : Vector3.zero;
 
         if (caching && navMeshSurface.navMeshData != null && IsCachedData(navMeshSurface.navMeshData))
@@ -396,7 +396,7 @@ public class MasterNavMeshController : MonoBehaviour
         if (!TryGetSceneBounds(scene, out Bounds sceneBounds)) return;
 
         if (Services.TryGet(out IGameStateService gameState)) gameState.ApplyAreaSide(gameState.CurrentAreaSide);
-        if (preparedScenes.Add(scene.handle)) PrepareModifiers(scene);
+        if (preparedScenes.Add(scene.handle.GetRawData())) PrepareModifiers(scene);
 
         Vector3 offset = prebakeIsolationOffset;
         GameObject[] roots = scene.GetRootGameObjects();

@@ -186,7 +186,7 @@ public class PlayerDash
     {
         if (airPlatformCache == null || airPlatformCache.Length == 0)
         {
-            airPlatformCache = Object.FindObjectsByType<AirOnlyCollisionPlatform>(FindObjectsSortMode.None);
+            airPlatformCache = Object.FindObjectsByType<AirOnlyCollisionPlatform>();
         }
         else
         {
@@ -194,7 +194,7 @@ public class PlayerDash
             {
                 if (platform == null)
                 {
-                    airPlatformCache = Object.FindObjectsByType<AirOnlyCollisionPlatform>(FindObjectsSortMode.None);
+                    airPlatformCache = Object.FindObjectsByType<AirOnlyCollisionPlatform>();
                     break;
                 }
             }

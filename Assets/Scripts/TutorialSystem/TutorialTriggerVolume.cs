@@ -66,7 +66,7 @@ namespace Tutorial
         {
             if (!UsesBubble || string.IsNullOrEmpty(triggerID)) return;
 
-            var all = FindObjectsByType<TutorialTriggerVolume>(FindObjectsSortMode.None);
+            var all = FindObjectsByType<TutorialTriggerVolume>();
             foreach (var other in all)
             {
                 if (other != this && other.triggerID == triggerID)

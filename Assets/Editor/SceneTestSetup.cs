@@ -86,12 +86,12 @@ public static class SceneTestSetup
         ServiceComposition.Compose();
         BakeParticleDatabase(force: false);
 
-        if (Object.FindFirstObjectByType<GameManager>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<GameManager>(FindObjectsInactive.Include) != null)
         {
             if (!auto) Debug.Log("[SceneTestSetup] Skipped - the scene already has a GameManager.");
             return;
         }
-        if (Object.FindFirstObjectByType<Player>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<Player>(FindObjectsInactive.Include) != null)
         {
             if (!auto) Debug.Log("[SceneTestSetup] Skipped - the scene already has a Player.");
             return;
@@ -123,7 +123,7 @@ public static class SceneTestSetup
         }
 
         bool backgroundWired = false;
-        if (Object.FindFirstObjectByType<ParallaxBackground>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<ParallaxBackground>(FindObjectsInactive.Include) != null)
         {
             Debug.Log("[SceneTestSetup] Scene already has a ParallaxBackground - not wiring another one.");
         }
@@ -221,7 +221,7 @@ public static class SceneTestSetup
 
     private static bool EnsureGlobalLight()
     {
-        Light2D[] existingLights = Object.FindObjectsByType<Light2D>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        Light2D[] existingLights = Object.FindObjectsByType<Light2D>(FindObjectsInactive.Include);
         foreach (Light2D existing in existingLights)
         {
             if (existing.lightType == Light2D.LightType.Global)
@@ -242,7 +242,7 @@ public static class SceneTestSetup
 
     private static bool EnsureParticleSpawner(GameObject marker)
     {
-        if (Object.FindFirstObjectByType<PSpawner>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<PSpawner>(FindObjectsInactive.Include) != null)
         {
             Debug.Log("[SceneTestSetup] Scene already has a PSpawner - not spawning another.");
             return false;
@@ -270,7 +270,7 @@ public static class SceneTestSetup
         ParticleDatabaseAsset asset = AssetDatabase.LoadAssetAtPath<ParticleDatabaseAsset>(ParticleDatabaseAssetPath);
         if (asset != null && !force) return;
 
-        PSpawner source = Object.FindFirstObjectByType<PSpawner>(FindObjectsInactive.Include);
+        PSpawner source = Object.FindAnyObjectByType<PSpawner>(FindObjectsInactive.Include);
         if (source == null)
         {
             if (force) Debug.LogWarning("[SceneTestSetup] The current scene has no PSpawner to bake from - the particle database asset was not touched.");
@@ -307,7 +307,7 @@ public static class SceneTestSetup
 
     private static bool EnsureCamControls(GameObject marker)
     {
-        if (Object.FindFirstObjectByType<CamControls>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<CamControls>(FindObjectsInactive.Include) != null)
         {
             Debug.Log("[SceneTestSetup] Scene already has CamControls - not spawning another.");
             return false;
@@ -319,7 +319,7 @@ public static class SceneTestSetup
 
     private static bool EnsureDamageNumberSpawner(GameObject marker)
     {
-        if (Object.FindFirstObjectByType<DamageNumberSpawner>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<DamageNumberSpawner>(FindObjectsInactive.Include) != null)
         {
             Debug.Log("[SceneTestSetup] Scene already has a DamageNumberSpawner - not spawning another.");
             return false;
@@ -337,7 +337,7 @@ public static class SceneTestSetup
 
     private static bool EnsureGameDatabase(GameObject marker)
     {
-        if (Object.FindFirstObjectByType<GameDatabase>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<GameDatabase>(FindObjectsInactive.Include) != null)
         {
             Debug.Log("[SceneTestSetup] Scene already has a GameDatabase - not spawning another.");
             return false;
@@ -368,7 +368,7 @@ public static class SceneTestSetup
 
     private static bool EnsureUIManager()
     {
-        if (Object.FindFirstObjectByType<GameUI.UIManager>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<GameUI.UIManager>(FindObjectsInactive.Include) != null)
         {
             Debug.Log("[SceneTestSetup] Scene already has a UIManager - not spawning another.");
             return false;
@@ -399,7 +399,7 @@ public static class SceneTestSetup
 
     private static bool EnsureHud()
     {
-        if (Object.FindFirstObjectByType<GameUI.PlayerHUD>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<GameUI.PlayerHUD>(FindObjectsInactive.Include) != null)
         {
             Debug.Log("[SceneTestSetup] Scene already has a PlayerHUD - not spawning another.");
             return false;
@@ -418,7 +418,7 @@ public static class SceneTestSetup
 
     private static bool EnsureEventSystem()
     {
-        if (Object.FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<UnityEngine.EventSystems.EventSystem>(FindObjectsInactive.Include) != null)
         {
             Debug.Log("[SceneTestSetup] Scene already has an EventSystem - not spawning another.");
             return false;
@@ -432,7 +432,7 @@ public static class SceneTestSetup
 
     private static bool EnsureFadeCanvas()
     {
-        if (Object.FindFirstObjectByType<FadeCanvasController>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<FadeCanvasController>(FindObjectsInactive.Include) != null)
         {
             Debug.Log("[SceneTestSetup] Scene already has a FadeCanvasController - not spawning another.");
             return false;
@@ -476,7 +476,7 @@ public static class SceneTestSetup
 
     private static bool EnsureInteractionPopup()
     {
-        if (Object.FindFirstObjectByType<GameUI.InteractionPopup>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<GameUI.InteractionPopup>(FindObjectsInactive.Include) != null)
         {
             Debug.Log("[SceneTestSetup] Scene already has an InteractionPopup - not spawning another.");
             return false;
@@ -506,7 +506,7 @@ public static class SceneTestSetup
 
     private static bool EnsureFastTravelManager(GameObject marker)
     {
-        if (Object.FindFirstObjectByType<FastTravelManager>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<FastTravelManager>(FindObjectsInactive.Include) != null)
         {
             Debug.Log("[SceneTestSetup] Scene already has a FastTravelManager - not spawning another.");
             return false;
@@ -524,14 +524,14 @@ public static class SceneTestSetup
             return false;
         }
 
-        if (Object.FindFirstObjectByType<MasterNavMeshController>(FindObjectsInactive.Include) != null)
+        if (Object.FindAnyObjectByType<MasterNavMeshController>(FindObjectsInactive.Include) != null)
         {
             Debug.Log("[SceneTestSetup] Scene already has a MasterNavMeshController - not adding another.");
             return false;
         }
 
         NavMeshPlus.Components.NavMeshSurface surface =
-            Object.FindFirstObjectByType<NavMeshPlus.Components.NavMeshSurface>(FindObjectsInactive.Include);
+            Object.FindAnyObjectByType<NavMeshPlus.Components.NavMeshSurface>(FindObjectsInactive.Include);
         if (surface == null)
         {
             GameObject navMeshPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(NavMeshPrefabPath);
@@ -591,7 +591,7 @@ public static class SceneTestSetup
 
     private static bool EnsureMapWindow(GameObject marker, WorldMapStateSO mapState)
     {
-        MapUIManager existingMap = Object.FindFirstObjectByType<MapUIManager>(FindObjectsInactive.Include);
+        MapUIManager existingMap = Object.FindAnyObjectByType<MapUIManager>(FindObjectsInactive.Include);
         if (existingMap != null)
         {
             if (mapState != null) SetPrivateField(existingMap, "worldMapState", mapState);
@@ -629,7 +629,7 @@ public static class SceneTestSetup
 
     private static bool EnsureFastTravelPoint(WorldMapStateSO mapState, string sceneName)
     {
-        FastTravelPoint[] existing = Object.FindObjectsByType<FastTravelPoint>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        FastTravelPoint[] existing = Object.FindObjectsByType<FastTravelPoint>(FindObjectsInactive.Include);
         if (existing.Length > 0)
         {
             if (mapState != null)
@@ -757,7 +757,7 @@ public static class SceneTestSetup
 
     private static bool SceneHasRigMarker()
     {
-        Transform[] candidates = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        Transform[] candidates = Object.FindObjectsByType<Transform>(FindObjectsInactive.Include);
         foreach (Transform candidate in candidates)
         {
             if (candidate.name == RigMarkerName) return true;
@@ -767,10 +767,10 @@ public static class SceneTestSetup
 
     private static (Transform Anchor, string Label) FindSpawnPoint()
     {
-        FastTravelSpawnAnchor fastTravelAnchor = Object.FindFirstObjectByType<FastTravelSpawnAnchor>(FindObjectsInactive.Include);
+        FastTravelSpawnAnchor fastTravelAnchor = Object.FindAnyObjectByType<FastTravelSpawnAnchor>(FindObjectsInactive.Include);
         if (fastTravelAnchor != null) return (fastTravelAnchor.transform, $"FastTravelSpawnAnchor '{fastTravelAnchor.AnchorID}'");
 
-        SceneAnchor sceneAnchor = Object.FindFirstObjectByType<SceneAnchor>(FindObjectsInactive.Include);
+        SceneAnchor sceneAnchor = Object.FindAnyObjectByType<SceneAnchor>(FindObjectsInactive.Include);
         if (sceneAnchor != null) return (sceneAnchor.transform, $"SceneAnchor '{sceneAnchor.AnchorID}'");
 
         return (null, "origin fallback");
@@ -778,10 +778,10 @@ public static class SceneTestSetup
 
     private static CameraFollow2D EnsureCamera(GameObject playerPrefab)
     {
-        CameraFollow2D existing = Object.FindFirstObjectByType<CameraFollow2D>(FindObjectsInactive.Include);
+        CameraFollow2D existing = Object.FindAnyObjectByType<CameraFollow2D>(FindObjectsInactive.Include);
         if (existing != null) return existing;
 
-        Camera sceneCamera = Object.FindFirstObjectByType<Camera>(FindObjectsInactive.Include);
+        Camera sceneCamera = Object.FindAnyObjectByType<Camera>(FindObjectsInactive.Include);
         if (sceneCamera != null)
         {
             if (sceneCamera.tag != "MainCamera") sceneCamera.tag = "MainCamera";
@@ -798,7 +798,7 @@ public static class SceneTestSetup
         camera.transform.position = new Vector3(0f, 0f, -10f);
         AddUniversalCameraData(cameraGO);
 
-        bool listenerExists = Object.FindFirstObjectByType<AudioListener>(FindObjectsInactive.Include) != null;
+        bool listenerExists = Object.FindAnyObjectByType<AudioListener>(FindObjectsInactive.Include) != null;
         if (!listenerExists && playerPrefab != null)
         {
             listenerExists = playerPrefab.GetComponentsInChildren<AudioListener>(true).Length > 0;

@@ -65,13 +65,13 @@ namespace GameUI
 
         public void Open<T>() where T : UIWindow
         {
-            T window = FindFirstObjectByType<T>(FindObjectsInactive.Include);
+            T window = FindAnyObjectByType<T>(FindObjectsInactive.Include);
             if (window != null) Open(window);
         }
 
         public T Get<T>() where T : UIWindow
         {
-            return FindFirstObjectByType<T>(FindObjectsInactive.Include);
+            return FindAnyObjectByType<T>(FindObjectsInactive.Include);
         }
 
         public void Close(UIWindow window)
@@ -108,7 +108,7 @@ namespace GameUI
         }
         public void Toggle<T>() where T : UIWindow
         {
-            T window = FindFirstObjectByType<T>(FindObjectsInactive.Include);
+            T window = FindAnyObjectByType<T>(FindObjectsInactive.Include);
             if (window == null || UIGlobalInput.Instance == null) return;
             if (HasOpenWindows && InputManager.IsUsingGamepad) return;
             UIGlobalInput.Instance.ToggleWindow(window);
