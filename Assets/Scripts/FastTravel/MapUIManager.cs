@@ -550,7 +550,6 @@ public class MapUIManager : GameUI.UIWindow, IMapService
         }
 
         AssetDatabase.SaveAssets();
-        Debug.Log($"[MapUIManager] Applied {applied} preview positions to fast travel nodes.", this);
     }
 
     [ContextMenu("Clear Node Preview")]

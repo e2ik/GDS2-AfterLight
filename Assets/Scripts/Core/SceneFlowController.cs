@@ -75,7 +75,6 @@ public class SceneFlowController
 
     public void StartBossRush()
     {
-        Debug.Log($"[BossRush] Start pressed. CreditsOpen={CreditsOpen}, IsActive={BossRushManager.IsActive}, Sandbox={Services.TryGet(out ISaveService sm) && sm.IsSandBox}");
         if (CreditsOpen)
             return;
 
@@ -86,7 +85,6 @@ public class SceneFlowController
     private IEnumerator NewGameRoutine()
     {
         yield return LoadMasterSceneSingle();
-        gm.UpdateHudVisibilityPublic();
 
         Services.Get<IFadeService>().FadeTo(1f, 0f);
 
@@ -137,7 +135,6 @@ public class SceneFlowController
     private IEnumerator LoadGameRoutine()
     {
         yield return LoadMasterSceneSingle();
-        gm.UpdateHudVisibilityPublic();
 
         Services.Get<IFadeService>().FadeTo(1f, 0f);
 
@@ -386,11 +383,9 @@ public class SceneFlowController
         gm.Save?.BeginSandBox();
 
         yield return LoadMasterSceneSingle();
-        gm.UpdateHudVisibilityPublic();
         Services.Get<IFadeService>().FadeTo(1f, 0f);
 
         BossRushManager rush = BossRushManager.Instance;
-        Debug.Log($"[BossRush] Master loaded. Manager={(rush != null)}, IsActive={BossRushManager.IsActive}");
 
         if (rush == null)
         {

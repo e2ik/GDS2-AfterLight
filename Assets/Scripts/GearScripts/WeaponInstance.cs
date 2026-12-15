@@ -2,8 +2,9 @@ using System.Collections.Generic;
 using FMODUnity;
 
 [System.Serializable]
-public class WeaponInstance
+public class WeaponInstance : IGearInstance
 {
+    string IGearInstance.InstanceGUID => InstanceGUID;
     public string InstanceGUID;
     public string InstTemplateID;
     public ERarity Rarity;

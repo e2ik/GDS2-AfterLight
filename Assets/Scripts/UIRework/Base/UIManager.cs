@@ -86,6 +86,11 @@ namespace GameUI
             if (window != null) Open(window);
         }
 
+        public T Get<T>() where T : UIWindow
+        {
+            return FindFirstObjectByType<T>(FindObjectsInactive.Include);
+        }
+
         public void Close(UIWindow window)
         {
             if (window == null || !window.IsOpen) { return; }

@@ -46,7 +46,7 @@ public class BossRematch : MonoBehaviour, IInteractable
         if (!CanInteract) return;
 
         if (confirmWindow == null)
-            confirmWindow = FindFirstObjectByType<ConfirmWindow>(FindObjectsInactive.Include);
+            confirmWindow = Services.Get<IUIService>().Get<ConfirmWindow>();
 
         if (confirmWindow == null)
         {

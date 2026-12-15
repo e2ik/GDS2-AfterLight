@@ -131,11 +131,14 @@ public class WorldItem : MonoBehaviour
         activeHoverTarget.localPosition = hoverBaseLocalPosition + new Vector3(0f, offset, 0f);
     }
 
+    private IGameStateService gameState;
+
     private void Update()
     {
         UpdateHover();
 
-        if (!isDropped || !Services.TryGet(out IGameStateService gameState)) return;
+        if (!isDropped) return;
+        if (gameState == null && !Services.TryGet(out gameState)) return;
 
         bool shouldHide = gameState.CurrentAreaSide != droppedAreaSide;
         if (shouldHide != hiddenByArea) SetHiddenByArea(shouldHide);

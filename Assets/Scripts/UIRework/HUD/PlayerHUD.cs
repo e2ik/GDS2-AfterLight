@@ -171,6 +171,8 @@ namespace GameUI
         private readonly BarState healthBar = new BarState();
         private readonly BarState energyBar = new BarState();
 
+        private IGameStateService gameStateService;
+        private CanvasGroup canvasGroup;
         private Coroutine readyPunchRoutine;
         private Coroutine healIconRoutine;
         private Color healIconBaseColor = Color.white;
@@ -249,24 +251,46 @@ namespace GameUI
         private void OnEnable()
         {
             TryBind();
-            StartCoroutine(RetryBind());
+            ServiceRebind.Start(this, CurrentPlayer, () => isActiveAndEnabled, p => { if (p != null) Bind(p); });
+            ServiceRebind.Start(this, CurrentGameState, () => isActiveAndEnabled, BindGameState);
+        }
+
+        private static Player CurrentPlayer()
+        {
+            return Services.TryGet(out IPlayerService ps) ? ps.Current : null;
+        }
+
+        private static IGameStateService CurrentGameState()
+        {
+            return Services.TryGet(out IGameStateService gs) ? gs : null;
+        }
+
+        private void BindGameState(IGameStateService gs)
+        {
+            if (gs == null) return;
+            if (gameStateService != null) gameStateService.OnStateChanged -= HandleGameStateChanged;
+            gameStateService = gs;
+            gs.OnStateChanged += HandleGameStateChanged;
+            ApplyGameVisibility(gs.CurrentState);
+        }
+
+        private void HandleGameStateChanged(GameManager.GameState state) => ApplyGameVisibility(state);
+
+        private void ApplyGameVisibility(GameManager.GameState state)
+        {
+            if (canvasGroup == null) canvasGroup = GetComponent<CanvasGroup>();
+            if (canvasGroup == null) canvasGroup = gameObject.AddComponent<CanvasGroup>();
+            bool visible = state == GameManager.GameState.Game;
+            canvasGroup.alpha = visible ? 1f : 0f;
+            canvasGroup.blocksRaycasts = visible;
+            canvasGroup.interactable = visible;
         }
 
         private void TryBind()
         {
             if (stats != null) return;
-            if (Services.TryGet(out IPlayerService ps) && ps.Current != null)
-                Bind(ps.Current);
-        }
-
-        private IEnumerator RetryBind()
-        {
-            for (int i = 0; i < 40; i++)
-            {
-                yield return new WaitForSecondsRealtime(0.25f);
-                if (stats != null) yield break;
-                TryBind();
-            }
+            Player player = CurrentPlayer();
+            if (player != null) Bind(player);
         }
 
         private void Awake()
@@ -290,6 +314,7 @@ namespace GameUI
         private void OnDestroy()
         {
             Unbind();
+            if (gameStateService != null) gameStateService.OnStateChanged -= HandleGameStateChanged;
             DestroyBarMaterials(healthBar);
             DestroyBarMaterials(energyBar);
         }

@@ -115,12 +115,15 @@ namespace Tutorial
             if (finishedSequence == sequence) sequenceActiveFromThisVolume = false;
         }
 
+        private IPlayerService playerService;
+
         private void Update()
         {
             if (!sequenceActiveFromThisVolume || maxDistanceFromPlayer <= 0f) return;
+            if (playerService == null && !Services.TryGet(out playerService)) return;
 
-            Transform player = Services.Get<IPlayerService>().Current != null
-                ? Services.Get<IPlayerService>().Current.transform
+            Transform player = playerService.Current != null
+                ? playerService.Current.transform
                 : null;
             if (player == null) return;
 

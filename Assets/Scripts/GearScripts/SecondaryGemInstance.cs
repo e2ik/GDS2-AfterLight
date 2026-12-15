@@ -4,8 +4,9 @@ using System.Collections.Generic;
 using UnityEngine;
 
 [Serializable]
-public class SecondaryGemInstance
+public class SecondaryGemInstance : IGearInstance
 {
+    string IGearInstance.InstanceGUID => InstanceGUID;
     public string InstTemplateID;
     public string InstanceGUID;
     public SGemType Type;

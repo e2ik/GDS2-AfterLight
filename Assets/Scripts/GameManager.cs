@@ -28,7 +28,8 @@ public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService,
     [SerializeField] private CanvasGroup fadeCanvas;
     public CanvasGroup FadeCanvas => fadeCanvas;
 
-    public event System.Action<AreaSide> OnAreaSideChanged;
+    public event System.Action<AreaSide> OnAreaSideChanged;
+    public event System.Action<GameState> OnStateChanged;
 
     [Header("Scene Names")]
     [SerializeField] private string masterSceneName = "WorldMaster";
@@ -131,7 +132,6 @@ public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService,
     internal WorldMapStateSO WorldMapState => worldMapState;
     internal bool ReturningToTitle { get => returningToTitle; set => returningToTitle = value; }
     internal void SetStatePublic(GameState s) => SetState(s);
-    internal void UpdateHudVisibilityPublic() => UpdateHudVisibility();
     internal void SpawnPlayerPublic() => SpawnPlayer();
     internal void PlacePlayerAtAnchorPublic(string id) => PlacePlayerAtAnchor(id);
     internal void LoadPlayerInventoryPublic(InventorySaveData d) => LoadPlayerInventory(d);
@@ -253,7 +253,6 @@ public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService,
             }
         }
 
-        Debug.Log($"[GameManager] Dev: added {count} {rarity} items to the inventory.");
     }
 
     public void UnlockAllSkills()
@@ -291,7 +290,6 @@ public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService,
             worldMapState.UnlockNode(node);
         }
 
-        Debug.Log($"[GameManager] Dev tool: unlocked all {allNodes.Count} fast travel nodes.");
     }
 
     #endregion
@@ -300,14 +298,10 @@ public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService,
 
     private void SetState(GameState newState)
     {
-        if (currentState == newState)
-        {
-            UpdateHudVisibility();
-            return;
-        }
+        if (currentState == newState) return;
 
         currentState = newState;
-        UpdateHudVisibility();
+        OnStateChanged?.Invoke(newState);
 
         switch (currentState)
         {
@@ -361,23 +355,9 @@ public class GameManager : MonoBehaviour, IGameStateService, IGameConfigService,
     {
         if (scene.name != masterSceneName) return;
 
-        UpdateHudVisibility();
         if (currentState != GameState.Game) Services.Get<IFadeService>().FadeTo(1f, 0f);
     }
 
-    private void UpdateHudVisibility()
-    {
-        GameUI.PlayerHUD hud = FindFirstObjectByType<GameUI.PlayerHUD>(FindObjectsInactive.Include);
-        if (hud == null) return;
-
-        CanvasGroup group = hud.GetComponent<CanvasGroup>();
-        if (group == null) group = hud.gameObject.AddComponent<CanvasGroup>();
-
-        bool visible = currentState == GameState.Game;
-        group.alpha = visible ? 1f : 0f;
-        group.blocksRaycasts = visible;
-        group.interactable = visible;
-    }
 
     #endregion
 

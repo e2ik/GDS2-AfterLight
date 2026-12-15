@@ -2,8 +2,9 @@ using System;
 using FMODUnity;
 
 [Serializable]
-public class KeyInstance
+public class KeyInstance : IGearInstance
 {
+    string IGearInstance.InstanceGUID => InstanceGUID;
     public string InstanceGUID;
     public string InstItemID;
 

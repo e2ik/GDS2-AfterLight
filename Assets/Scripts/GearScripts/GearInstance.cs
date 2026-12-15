@@ -3,8 +3,9 @@ using System.Collections.Generic;
 using FMODUnity;
 
 [Serializable]
-public class GearInstance
+public class GearInstance : IGearInstance
 {
+    string IGearInstance.InstanceGUID => InstanceGUID;
     public string InstanceGUID;
     public string InstTemplateID;
     public ERarity Rarity;

@@ -249,13 +249,18 @@ public class InputPromptTextSlots : MonoBehaviour
         return $"<mspace={widthEm.ToString("0.###", CultureInfo.InvariantCulture)}em>M</mspace>";
     }
 
+    private InputActionAsset resolvedActions;
+
     private InputActionAsset ResolveActions()
     {
+        if (resolvedActions != null) return resolvedActions;
+
         InputIconDatabase icons = InputManager.Icons;
-        if (icons != null && icons.Actions != null) return icons.Actions;
+        if (icons != null && icons.Actions != null) return resolvedActions = icons.Actions;
 
         PlayerInput playerInput = FindFirstObjectByType<PlayerInput>();
-        return playerInput != null ? playerInput.actions : null;
+        if (playerInput != null) resolvedActions = playerInput.actions;
+        return resolvedActions;
     }
 
     private InputActionPrompt GetPrompt()

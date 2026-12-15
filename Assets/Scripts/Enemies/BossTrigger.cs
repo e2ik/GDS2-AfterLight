@@ -1,10 +1,9 @@
 using System;
 using System.Collections;
-using Enemies.Cutscene;
 using System.Collections.Generic;
+using Enemies.Cutscene;
 using FMODUnity;
 using Tutorial;
-using Unity.VisualScripting;
 using UnityEngine;
 
 namespace Enemies
@@ -22,23 +21,22 @@ namespace Enemies
         [SerializeField] private string bossName = "";
         [SerializeField] private GameObject requiredGround;
 
-        [Header("Prerequisite")] 
+        [Header("Prerequisite")]
         [SerializeField] private string requiredBossID = "";
 
-        [Header("Cutscens")] 
+        [Header("Cutscens")]
         [SerializeField] private string introCutscene = "";
         [SerializeField] private string deathCutscene = "";
         [SerializeField, Min(0f)] private float cutsceneFadeOutDuration = 1f;
         [SerializeField, Min(0f)] private float cutsceneFadeInDuration = 1f;
 
-        [Header("Phases")] 
+        [Header("Phases")]
         [SerializeField, Min(1)] private int phaseCount = 1;
         [SerializeField] private DialogueData phaseTransitionDialogue;
         [SerializeField] private EventReference phaseTransitionSFX;
         [SerializeField, Min(0f)] private float transitionBeat = 0.6f;
         [SerializeField, Min(0.1f)] private float refillDuration = 2.5f;
         [SerializeField, Min(0f)] private float resumeDelay = 0.5f;
-        
 
         [Header("Rematch")]
         [SerializeField] private bool rematchPlaysDeathDialogue = false;
@@ -62,14 +60,8 @@ namespace Enemies
         [SerializeField] private List<ParallaxBackground.LayerColor> engagedLayerColors = new List<ParallaxBackground.LayerColor>();
         [SerializeField, Min(0f)] private float backgroundBlendTime = 3f;
         [SerializeField] private SpriteRenderer[] fadeWithBackground;
-        private Coroutine backgroundFadeRoutine;
-        private float backgroundFade;
-        private float starsStartTime = float.PositiveInfinity;
-        private MaterialPropertyBlock fadeBlock;
-        private static readonly int UseCustomTimeId = Shader.PropertyToID("_UseCustomTime");
-        private static readonly int CustomTimeId = Shader.PropertyToID("_CustomTime");
 
-        [Header("Music")] 
+        [Header("Music")]
         [SerializeField] private EventReference bossMusicEvent;
         [SerializeField] private string musicPhaseParameter;
         [SerializeField] private string[] phaseMusicLabels;
@@ -78,68 +70,131 @@ namespace Enemies
         [Header("Rematch Interactable")]
         [SerializeField] private bool useRematchInteractable = false;
         [SerializeField] private BossRematch rematchInteractable;
-        private bool rematchInteractableShown = true;
 
-        [Header("Speech Bubble")] 
+        [Header("Speech Bubble")]
         [SerializeField] private bool thoughtAfterCutscene;
         [SerializeField] private SpeechLine[] thoughtLines;
         [SerializeField] private float thoughtDuration;
-        
+
         [System.Serializable]
-        private struct SpeechLine
+        public struct SpeechLine
         {
             [TextArea(2, 4)]
             public string text;
             public DialogueEffect effect;
         }
-        
+
         private bool hasTriggered;
         private bool bossDefeated;
         private GameObject defeatedBossObject;
         private bool isRematch;
-
-        private Enemy activeBossEnemy;
-        private Transform engagedPlayer;
-        private bool cameraLocked;
-        private bool doorsLockedByThis;
-        private bool deathSequenceRunning;
         private Collider2D playerInside;
+        private bool introRunning;
+        private bool rushFight;
+        private bool rushStarting;
+        private bool rushOffered;
 
         private static int engagedTriggerCount;
         public static bool AnyBossEngaged => engagedTriggerCount > 0;
         private static int introTriggerCount;
-        private bool introRunning;
         public static bool AnyBossIntroRunning => introTriggerCount > 0;
-        private CameraFollow2D lockedCamera;
-        private PlayerStats engagedStats;
-        private Action<int, int, bool> onBossDamaged;
-        private Action onBossDeath;
-        private Action onHealthDepleted;
-
-        private bool rushOffered;
-        public bool CanOfferRush => rematchInteractable != null;
 
         private static readonly Dictionary<string, BossTrigger> registry = new Dictionary<string, BossTrigger>();
 
         public static bool TryGet(string id, out BossTrigger trigger) =>
             registry.TryGetValue(id, out trigger) && trigger != null;
-        
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetRegistry() => registry.Clear();
 
-        private bool rushFight;
-        private bool rushStarting;
+        public BossFightPresentation Presentation { get; private set; }
+        public BossRushController Rush { get; private set; }
+        public EventBus Bus => Services.TryGet(out EventBus bus) ? bus : null;
+        public PrefabSpawner BossSpawner => bossSpawner;
+        public string BossID => bossID;
+        public string BossName => bossName;
+        public BossBounds ArenaBounds => arenaBounds;
+        public GameObject ArenaColliders => arenaColliders;
+        public bool LockCameraToArena => lockCameraToArena;
+        public int PhaseCount => phaseCount;
+        public DialogueData PhaseTransitionDialogue => phaseTransitionDialogue;
+        public EventReference PhaseTransitionSFX => phaseTransitionSFX;
+        public float TransitionBeat => transitionBeat;
+        public float RefillDuration => refillDuration;
+        public float ResumeDelay => resumeDelay;
+        public DialogueData DeathDialogue => deathDialogue;
+        public string DeathCutscene => deathCutscene;
+        public float CutsceneFadeOutDuration => cutsceneFadeOutDuration;
+        public float CutsceneFadeInDuration => cutsceneFadeInDuration;
+        public bool ShouldPlayEndCreditsPublic => ShouldPlayEndCredits;
+        public float EndCreditsDelay => endCreditsDelay;
+        public bool ThoughtAfterCutscene => thoughtAfterCutscene;
+        public SpeechLine[] ThoughtLines => thoughtLines;
+        public float ThoughtDuration => thoughtDuration;
+        public List<ParallaxBackground.LayerColor> EngagedLayerColors => engagedLayerColors;
+        public float BackgroundBlendTime => backgroundBlendTime;
+        public SpriteRenderer[] FadeWithBackground => fadeWithBackground;
+        public EventReference BossMusicEvent => bossMusicEvent;
+        public string MusicPhaseParameter => musicPhaseParameter;
+        public string[] PhaseMusicLabels => phaseMusicLabels;
+        public float[] PhaseFullIntensityHealths => phaseFullIntensityHealths;
+        public bool UseRematchInteractable => useRematchInteractable;
+        public BossRematch RematchInteractable => rematchInteractable;
+        public bool RushFight => rushFight;
+        public bool RushStarting => rushStarting;
+        public bool RushOffered => rushOffered;
+        public string DefeatedFlag => DefeatedFlagFor(bossID);
+        public bool BossDefeated => bossDefeated;
+        public bool CanOfferRush => rematchInteractable != null;
+
+        private void Awake()
+        {
+            Presentation = new BossFightPresentation(this);
+            Rush = new BossRushController(this);
+
+            if (arenaColliders != null) arenaColliders.SetActive(false);
+            Presentation.SetFadeAlpha(0f);
+            if (rematchInteractable != null) rematchInteractable.SetOwner(this);
+            UpdateRematchInteractable();
+        }
+
+        private void OnEnable()
+        {
+            registry[bossID] = this;
+            if (Bus != null) Bus.Subscribe<RespawnStarted>(HandleRespawnStarted);
+        }
+
+        private void OnDisable()
+        {
+            if (registry.TryGetValue(bossID, out BossTrigger current) && current == this)
+                registry.Remove(bossID);
+
+            rushFight = false;
+            rushStarting = false;
+            rushOffered = false;
+
+            BlockPlayerDamage(false);
+            SetIntroRunning(false);
+            if (Bus != null) Bus.Unsubscribe<RespawnStarted>(HandleRespawnStarted);
+            if (Presentation != null && Presentation.ActiveBoss != null) Disengage();
+        }
 
         private void Update()
         {
-            UpdateFadeTime();
+            if (Presentation == null) return;
+            Presentation.Update();
             UpdateRematchInteractable();
-            if (playerInside != null && activeBossEnemy == null) TryStart(playerInside);
+            if (playerInside != null && Presentation.ActiveBoss == null) TryStart(playerInside);
 
-            if (activeBossEnemy == null || deathSequenceRunning) return;
+            if (Presentation.ActiveBoss == null || Presentation.DeathSequenceRunning) return;
 
-            bool bossGone = !activeBossEnemy.isActiveAndEnabled;
-            if (bossGone || engagedPlayer == null) Disengage();
+            bool bossGone = !Presentation.ActiveBoss.isActiveAndEnabled;
+            if (bossGone || Presentation.EngagedPlayer == null) Disengage();
+        }
+
+        private void HandleRespawnStarted(RespawnStarted evt)
+        {
+            if (Presentation.ActiveBoss != null) Disengage();
         }
 
         private bool IsOnRequiredGround(Player player)
@@ -151,32 +206,12 @@ namespace Enemies
             return ground != null && ground.transform.IsChildOf(requiredGround.transform);
         }
 
-        private void Awake()
-        {
-            if (arenaColliders != null) arenaColliders.SetActive(false);
-            SetFadeAlpha(0f);
-            if (rematchInteractable != null) rematchInteractable.SetOwner(this);
-            UpdateRematchInteractable();
-        }
-
         private void UpdateRematchInteractable()
         {
-            if (rematchInteractable == null) return;
-
-            bool show = BossRushManager.IsActive 
-                ? rushOffered && activeBossEnemy == null
-                : useRematchInteractable 
-                  && activeBossEnemy == null 
-                  && !deathSequenceRunning
-                  && IsStoryFlagSet(DefeatedFlag)
-                  && !BossPresent();
-
-            if (show == rematchInteractableShown) return;
-            rematchInteractableShown = show;
-            rematchInteractable.gameObject.SetActive(show);
+            Rush.UpdateRematchInteractable();
         }
 
-        private bool BossPresent()
+        public bool BossPresent()
         {
             GameObject boss = bossSpawner != null ? bossSpawner.SpawnedEnemy : null;
             if (boss == null || !boss.activeInHierarchy) return false;
@@ -194,56 +229,30 @@ namespace Enemies
 
                 Player rushPlayer = GameManager.Instance != null ? GameManager.Instance.Player : null;
 
-                if (rushPlayer == null || !StartRushFight(rushPlayer)) 
+                if (rushPlayer == null || !Rush.StartFight(rushPlayer))
                     return false;
 
                 rushOffered = false;
                 UpdateRematchInteractable();
                 return true;
             }
-            
-            if (bossSpawner == null || activeBossEnemy != null || deathSequenceRunning || BossPresent()) return false;
+
+            if (bossSpawner == null || Presentation.ActiveBoss != null || Presentation.DeathSequenceRunning || BossPresent()) return false;
 
             bossSpawner.ForceRespawn();
             UpdateRematchInteractable();
             return true;
         }
 
-        private void OnEnable()
-        {
-            registry[bossID] = this;
-            if (Services.TryGet(out EventBus bus)) bus.Subscribe<RespawnStarted>(HandleRespawnStarted);
-        }
-
-        private void OnDisable()
-        {
-            if (registry.TryGetValue(bossID, out BossTrigger current) && current == this)
-                registry.Remove(bossID);
-
-            rushFight = false;
-            rushStarting = false;
-            rushOffered = false;
-            
-            BlockPlayerDamage(false);
-            SetIntroRunning(false);
-            if (Services.TryGet(out EventBus bus)) bus.Unsubscribe<RespawnStarted>(HandleRespawnStarted);
-            if (activeBossEnemy != null) Disengage();
-        }
-
-        private void HandleRespawnStarted(RespawnStarted evt)
-        {
-            if (activeBossEnemy != null) Disengage();
-        }
-
         private void Disengage()
         {
-            ReleaseCamera();
-            SetDoorsLocked(false);
+            Presentation.ReleaseCamera();
+            Presentation.SetDoorsLocked(false);
             BossHealthBarUI.Instance?.Hide();
-            
-            if (Services.TryGet(out EventBus bus)) bus.Publish(new BossFightAborted(this));
 
-            CleanupFightSubscriptions();
+            if (Bus != null) Bus.Publish(new BossFightAborted(this));
+
+            Presentation.Cleanup();
             hasTriggered = false;
         }
 
@@ -261,14 +270,14 @@ namespace Enemies
         {
             if (BossRushManager.IsActive)
                 return;
-            
+
             if (!other.enabled || !other.gameObject.activeInHierarchy)
             {
                 playerInside = null;
                 return;
             }
 
-            if (activeBossEnemy != null) return;
+            if (Presentation.ActiveBoss != null) return;
             if (hasTriggered && !bossDefeated) return;
             if (!PrerequisiteMet) return;
             if (bossDefeated && !HasFreshBoss()) return;
@@ -303,10 +312,10 @@ namespace Enemies
             if (Services.TryGet(out ISaveService saves) && saves.IsAvailable)
                 saves.SetStoryFlag(bossID);
 
-            if (!isRematch || rematchLocksArena) LockCamera();
+            if (!isRematch || rematchLocksArena) Presentation.LockCamera();
 
             Rigidbody2D rb = player.GetComponent<Rigidbody2D>();
-            
+
             if (rb != null)
                 rb.linearVelocity = Vector2.zero;
 
@@ -322,10 +331,9 @@ namespace Enemies
             {
                 SetIntroRunning(false);
                 hasTriggered = false;
-                ReleaseCamera();
+                Presentation.ReleaseCamera();
             }
         }
-
 
         private static void ClearTutorials(Player player)
         {
@@ -343,7 +351,7 @@ namespace Enemies
 
         private bool HasFreshBoss()
         {
-            if (deathSequenceRunning || bossSpawner == null) return false;
+            if (Presentation.DeathSequenceRunning || bossSpawner == null) return false;
 
             GameObject spawned = bossSpawner.SpawnedEnemy;
             return spawned != null && spawned.activeInHierarchy && spawned != defeatedBossObject;
@@ -354,13 +362,12 @@ namespace Enemies
             IDialogueService dialogue = Services.Get<IDialogueService>();
             yield return new WaitUntil(() => !dialogue.IsDialogueActive);
 
-            yield return PlayCutscene(introCutscene, player);
-            
+            yield return Presentation.PlayCutscene(introCutscene, player);
+
             TriggerBossFight(player);
         }
 
         public static string DefeatedFlagFor(string id) => id + "_defeated";
-        private string DefeatedFlag => DefeatedFlagFor(bossID);
 
         public static bool IsStoryFlagSet(string flag)
         {
@@ -385,69 +392,17 @@ namespace Enemies
                 bossEnemy.SetBossBounds(arenaBounds);
                 bossEnemy.Context.Health.SetEngaged(true);
                 bossEnemy.TriggerLockOn(player.transform);
-                
+
                 bool playMusic = rushFight || !isRematch || rematchPlaysBossMusic;
                 bool showHealthBar = rushFight || !isRematch || rematchShowsHealthBar;
                 bool lockArena = rushFight || !isRematch || rematchLocksArena;
                 bool playDeathDialogue = !rushFight && (!isRematch || rematchPlaysDeathDialogue);
-
-                Services.Get<EventBus>().Publish(new BossFightStarted(this, bossEnemy.Phase, playMusic));
-                if (showHealthBar) BossHealthBarUI.Instance?.Initialize(bossEnemy.Context.Health.CurrentHealth, bossEnemy.Context.Health.MaxHealth, bossName);
-
-                activeBossEnemy = bossEnemy;
-                engagedPlayer = player.transform;
-                SetEngagedBackground(true);
-                engagedStats = player.Stats;
-                if (engagedStats != null) engagedStats.OnDied += HandlePlayerDied;
-
-                if (lockArena)
-                {
-                    LockCamera();
-                    SetDoorsLocked(true);
-                }
-
                 bool playPhaseDialogue = !rushFight && (!isRematch || rematchPlaysPhaseDialogue);
 
-                if (playDeathDialogue || phaseCount > 1)
-                {
-                    bossEnemy.Context.Health.DeferDeath = true;
+                if (Bus != null) Bus.Publish(new BossFightStarted(this, bossEnemy.Phase, playMusic));
+                if (showHealthBar) BossHealthBarUI.Instance?.Initialize(bossEnemy.Context.Health.CurrentHealth, bossEnemy.Context.Health.MaxHealth, bossName);
 
-                    onHealthDepleted = () => HandleHealthDepleted(bossEnemy, player, playMusic, showHealthBar,
-                        playDeathDialogue, playPhaseDialogue);
-                    
-                    bossEnemy.Context.Health.OnHealthDepleted += onHealthDepleted;
-                }
-
-                onBossDamaged = (amount, currentHealth, isCrit) =>
-                {
-                    Services.Get<EventBus>().Publish(new BossDamaged(this, (float)currentHealth / bossEnemy.Context.Health.MaxHealth, playMusic ? phaseFullIntensityHealths[phaseCount - 1] : 0f, playMusic));
-                    if (showHealthBar) BossHealthBarUI.Instance?.SetHealth(currentHealth, bossEnemy.Context.Health.MaxHealth);
-                };
-                
-                GameObject bossObject = bossEnemy.gameObject;
-                onBossDeath = () => 
-                {
-                    bossDefeated = true;
-                    hasTriggered = false;
-                    defeatedBossObject = bossObject;
-                    if (Services.TryGet(out ISaveService saves) && saves.IsAvailable && !rushFight) saves.SetStoryFlag(DefeatedFlag);
-                    ReleaseCamera();
-                    SetDoorsLocked(false);
-                    
-                    Services.Get<EventBus>().Publish(new BossFightEnded(this, playMusic));
-
-                    BossHealthBarUI.Instance?.Hide();
-                    CleanupFightSubscriptions();
-
-                    if (ShouldPlayEndCredits && !endCreditsPending) 
-                        StartEndCredits(endCreditsDelay);
-                    
-                    if(rushFight)
-                        BossRushManager.Instance?.HandleBossDefeated(bossID);
-                };
-
-                bossEnemy.Context.Health.OnDamaged += onBossDamaged;
-                bossEnemy.Context.Health.OnDeath += onBossDeath;
+                Presentation.Attach(bossEnemy, player, playMusic, showHealthBar, lockArena, playDeathDialogue, playPhaseDialogue);
             }
             else
             {
@@ -462,464 +417,51 @@ namespace Enemies
             }
         }
 
-        private void HandleHealthDepleted(Enemy boss, Player player, bool playMusic, bool showHealthBar,
-            bool playDeathDialogue, bool playPhaseDialogue)
+        public void MarkDefeated(GameObject bossObject, bool playMusic)
         {
-            if (boss.Phase < phaseCount)
-            {
-                StartCoroutine(PlayPhaseTransition(boss, player, playMusic, showHealthBar, playPhaseDialogue));
-                return;
-            }
-
-            if (!playDeathDialogue)
-            {
-                boss.Context.Health.FinalizeDeath();
-                return;
-            }
-            
-            Services.Get<EventBus>().Publish(new BossDialogueStarted(this, playMusic));
-
-            endCreditsPending = ShouldPlayEndCredits;
-            StartCoroutine(PlayDeathDialogueThenFinalize(boss, player));
-        }
-
-        private IEnumerator PlayPhaseTransition(Enemy boss, Player player, bool playMusic, bool showHealthBar,
-            bool playDialogue)
-        {
-            EnemyHealth health = boss.Context.Health;
-            
-            boss.FreezeForPhaseTransition();
-            player.Controller.FreezeMovement(true);
-            BlockPlayerDamage(true);
-
-            bool dialoguePlayed = false;
-
-            try
-            {
-                yield return new WaitForSeconds(transitionBeat);
-
-                if (activeBossEnemy != boss)
-                    yield break;
-
-                if (playDialogue && phaseTransitionDialogue != null && Services.TryGet(out IDialogueService dialogue) && dialogue.IsAvailable)
-                {
-                    dialogue.StartDialogue(phaseTransitionDialogue, player);
-
-                    if (dialogue.IsDialogueActive)
-                    {
-                        dialoguePlayed = true;
-                        
-                        Services.Get<EventBus>().Publish(new BossDialogueStarted(this, playMusic));
-                        
-                        yield return new WaitUntil(() => !dialogue.IsDialogueActive);
-                    }
-                }
-
-                if (activeBossEnemy != boss)
-                    yield break;
-
-                yield return new WaitForSeconds(transitionBeat);
-
-                if (activeBossEnemy != boss)
-                    yield break;
-
-                if (!phaseTransitionSFX.IsNull)
-                    AudioManager.PlaySFX(phaseTransitionSFX, boss.transform.position);
-
-                if (showHealthBar)
-                    BossHealthBarUI.Instance?.PlayRefill(health.MaxHealth, health.MaxHealth, refillDuration);
-
-                Services.Get<EventBus>().Publish(new BossPhaseChanged(this, boss.Phase + 1, playMusic, dialoguePlayed));
-
-                yield return new WaitForSeconds(refillDuration + resumeDelay);
-                
-
-                if (activeBossEnemy != boss)
-                    yield break;
-
-                boss.SetPhase(boss.Phase + 1);
-                health.RefillHealth();
-                boss.ResumeAfterPhaseTransition();
-            }
-            finally
-            {
-                BlockPlayerDamage(false);
-                if (player != null && player.Controller != null)
-                    player.Controller.FreezeMovement(false);
-            }
-        }
-
-        private void HandlePlayerDied()
-        {
-            ReleaseCamera();
-            SetEngagedBackground(false);
-            SetDoorsLocked(false);
-        }
-
-        private void SetDoorsLocked(bool locked)
-        {
-            if (locked == doorsLockedByThis) return;
-            doorsLockedByThis = locked;
-
-            if (arenaColliders != null) arenaColliders.SetActive(locked);
-
-            bool wasEngaged = AnyBossEngaged;
-            engagedTriggerCount = Mathf.Max(0, engagedTriggerCount + (locked ? 1 : -1));
-
-            if (AnyBossEngaged != wasEngaged && Services.TryGet(out EventBus bus)) bus.Publish(new BossEngagementChanged(AnyBossEngaged));
-        }
-
-        private void LockCamera()
-        {
-            if (cameraLocked || !lockCameraToArena || arenaBounds == null) return;
-
-            lockedCamera = Services.Get<ICameraService>().Current;
-            if (lockedCamera == null) return;
-
-            lockedCamera.LockToBounds(arenaBounds.WorldBounds);
-            cameraLocked = true;
-        }
-
-        private void ReleaseCamera()
-        {
-            if (!cameraLocked) return;
-            cameraLocked = false;
-
-            if (lockedCamera != null) lockedCamera.ReturnToNormalFollow();
-            lockedCamera = null;
-        }
-
-        private bool backgroundOverridden;
-
-        private bool backgroundFadedIn;
-
-        private void SetEngagedBackground(bool engaged)
-        {
-            if (engaged != backgroundFadedIn)
-            {
-                backgroundFadedIn = engaged;
-                StartBackgroundFade(engaged ? 1f : 0f);
-            }
-
-            ParallaxBackground background = GameManager.Instance != null ? GameManager.Instance.Background : null;
-            if (background == null) return;
-
-            if (engaged && engagedLayerColors != null && engagedLayerColors.Count > 0)
-            {
-                background.SetOverrideColors(engagedLayerColors, backgroundBlendTime);
-                backgroundOverridden = true;
-            }
-            else if (!engaged && backgroundOverridden)
-            {
-                background.ClearOverrideColors(backgroundBlendTime);
-                backgroundOverridden = false;
-            }
-        }
-
-        private void UpdateFadeTime()
-        {
-            if (fadeWithBackground == null || fadeWithBackground.Length == 0 || backgroundFade <= 0f) return;
-
-            fadeBlock ??= new MaterialPropertyBlock();
-            float elapsed = Time.unscaledTime - starsStartTime;
-
-            foreach (SpriteRenderer sprite in fadeWithBackground)
-            {
-                if (sprite == null) continue;
-                sprite.GetPropertyBlock(fadeBlock);
-                fadeBlock.SetFloat(UseCustomTimeId, 1f);
-                fadeBlock.SetFloat(CustomTimeId, elapsed);
-                sprite.SetPropertyBlock(fadeBlock);
-            }
-        }
-
-        private void StartBackgroundFade(float target)
-        {
-            if (fadeWithBackground == null || fadeWithBackground.Length == 0) return;
-
-            if (target > 0f) starsStartTime = Time.unscaledTime + backgroundBlendTime;
-
-            if (backgroundFadeRoutine != null) StopCoroutine(backgroundFadeRoutine);
-
-            if (backgroundBlendTime <= 0f || !isActiveAndEnabled)
-            {
-                SetFadeAlpha(target);
-                return;
-            }
-
-            backgroundFadeRoutine = StartCoroutine(FadeBackgroundObjects(target));
-        }
-
-        private IEnumerator FadeBackgroundObjects(float target)
-        {
-            while (!Mathf.Approximately(backgroundFade, target))
-            {
-                SetFadeAlpha(Mathf.MoveTowards(backgroundFade, target, Time.unscaledDeltaTime / backgroundBlendTime));
-                yield return null;
-            }
-
-            backgroundFadeRoutine = null;
-        }
-
-        private void SetFadeAlpha(float alpha)
-        {
-            backgroundFade = alpha;
-            if (fadeWithBackground == null) return;
-
-            foreach (SpriteRenderer sprite in fadeWithBackground)
-            {
-                if (sprite == null) continue;
-
-                Color color = sprite.color;
-                color.a = alpha;
-                sprite.color = color;
-                sprite.enabled = alpha > 0f;
-            }
-        }
-
-        private void CleanupFightSubscriptions()
-        {
-            SetEngagedBackground(false);
-
-            if (engagedStats != null) engagedStats.OnDied -= HandlePlayerDied;
-            engagedStats = null;
-
-            if (activeBossEnemy != null)
-            {
-                if (!deathSequenceRunning)
-                    activeBossEnemy.Context.Health.DeferDeath = false;
-
-                if (activeBossEnemy.Context.Health.CurrentHealth > 0)
-                    activeBossEnemy.Context.Health.SetEngaged(false);
-
-                if (onBossDamaged != null)
-                    activeBossEnemy.Context.Health.OnDamaged -= onBossDamaged;
-
-                if (onBossDeath != null)
-                    activeBossEnemy.Context.Health.OnDeath -= onBossDeath;
-
-                if (onHealthDepleted != null)
-                    activeBossEnemy.Context.Health.OnHealthDepleted -= onHealthDepleted;
-            }
-
-            activeBossEnemy = null;
-            engagedPlayer = null;
-            onBossDamaged = null;
-            onBossDeath = null;
-            onHealthDepleted = null;
-        }
-
-        private IEnumerator PlayDeathDialogueThenFinalize(Enemy bossEnemy, Player player)
-        {
-            deathSequenceRunning = true;
-            BlockPlayerDamage(true);
-            
-            try
-            {
-                bossEnemy.FreezeForDeathSequence();
-                player.Controller.FreezeMovement(true);
-
-                if (deathDialogue != null && Services.TryGet(out IDialogueService dialogue) && dialogue.IsAvailable)
-                {
-                    dialogue.StartDialogue(deathDialogue, player);
-
-                    if (dialogue.IsDialogueActive)
-                        yield return new WaitUntil(() => !dialogue.IsDialogueActive);
-                }
-
-                bool hasCutscene = !string.IsNullOrEmpty(deathCutscene);
-
-                if (hasCutscene)
-                    yield return PlayCutscene(deathCutscene, player, bossEnemy);
-
-                deathSequenceRunning = false;
-                if (bossEnemy != null)
-                    bossEnemy.Context.Health.FinalizeDeath();
-
-                if (endCreditsPending)
-                {
-                    StartEndCredits(hasCutscene ? 0f : endCreditsDelay);
-                    yield break;
-                }
-
-                player.Controller.FreezeMovement(false);
-            }
-            finally
-            {
-                BlockPlayerDamage(false);
-            }
-        }
-
-        private void StartEndCredits(float delay)
-        {
-            if (endCreditsStarted) return;
-            endCreditsStarted = true;
-            StartCoroutine(EndCreditsRoutine(delay));
-        }
-
-        private IEnumerator EndCreditsRoutine(float delay)
-        {
-            if (delay > 0f) yield return new WaitForSecondsRealtime(delay);
-            if (Services.TryGet(out IGameFlowService flow)) flow.PlayEndCredits();
-        }
-
-        private IEnumerator PlayCutscene(string filename, Player player, Enemy bossEnemy = null)
-        {
-            if (string.IsNullOrEmpty(filename))
-                yield break;
-
-            if (CutscenePlayer.Instance == null)
-            {
-                Debug.LogWarning("[BossTrigger] Cutscene requested but not CutscenePlayer is loaded");
-                yield break;
-            }
-            
-            player.Controller.FreezeMovement(true);
-            CutscenePlayer.Instance.SetCutsceneUIHidden(true);
-            AudioManager.ToggleSFXMute();
-
-            Coroutine fadeOut = Services.Get<IFadeService>().IsAvailable
-                ? Services.Get<IFadeService>().FadeOut(cutsceneFadeOutDuration)
-                : null;
-            
-            IMusicService cutsceneMusic = Services.Get<IMusicService>();
-            if (cutsceneMusic.IsAvailable)
-            {
-                cutsceneMusic.StopMusicForCutscene();
-                yield return new WaitForSecondsRealtime(cutsceneMusic.StopFadeDuration);
-            }
-
-            if (fadeOut != null) yield return fadeOut;
-            
-            deathSequenceRunning = false;
-            if(bossEnemy != null)
-                bossEnemy.Context.Health.FinalizeDeath();
-            
-            yield return CutscenePlayer.Instance.Play(filename);
-            
-            
-            Services.Get<IMusicService>().RestartMusic();
-            AudioManager.ToggleSFXMute();
-            CutscenePlayer.Instance.SetCutsceneUIHidden(false);
-
-            if (endCreditsPending) yield break;
-
-            if (Services.Get<IFadeService>().IsAvailable)
-                yield return Services.Get<IFadeService>().FadeIn(cutsceneFadeInDuration);
-
-            player.Controller.FreezeMovement(false);
-
-            if (thoughtAfterCutscene)
-            {
-
-                Transform followTarget = null;
-
-                if (Services.Get<IPlayerService>().Current != null)
-                    followTarget = Services.Get<IPlayerService>().Current.transform;
-
-                if (followTarget != null && thoughtLines != null)
-                    StartCoroutine(PlaySpeechLinesRoutine(thoughtLines, followTarget));
-
-            }
-        }
-        
-        private IEnumerator PlaySpeechLinesRoutine(SpeechLine[] lines, Transform target)
-        {
-            foreach (var line in lines)
-            {
-                if (string.IsNullOrEmpty(line.text)) continue;
-
-                TutorialSpeechBubblePool.Instance.Show(line.text, target, thoughtDuration, line.effect);
-                yield return new WaitForSecondsRealtime(thoughtDuration);
-            }
-        }
-        
-        public EventReference BossMusicEvent => bossMusicEvent;
-
-        public bool TryGetPhaseMusicLabel(int phase, out string parameter, out string label)
-        {
-            parameter = musicPhaseParameter;
-            label = null;
-
-            if (string.IsNullOrEmpty(musicPhaseParameter) || phaseMusicLabels == null) return false;
-
-            int index = phase - 1;
-            if (index < 0 || index >= phaseMusicLabels.Length) return false;
-
-            label = phaseMusicLabels[index];
-            return true;
-        }
-
-        public void OfferRushFight()
-        {
-            rushOffered = true;
-            UpdateRematchInteractable();
-        }
-
-        public bool StartRushFight(Player player)
-        {
-            if (!BossRushManager.IsActive || bossSpawner == null || activeBossEnemy != null || rushStarting)
-                return false;
-
-            StartCoroutine(RushFightRoutine(player));
-            return true;
-        }
-
-        public void EndRush()
-        {
-            rushFight = false;
-            
-            if(!doorsLockedByThis && arenaColliders != null)
-                arenaColliders.SetActive(false);
-            
-            ReleaseCamera();
-        }
-
-        private IEnumerator RushFightRoutine(Player player)
-        {
-            rushStarting = true;
-            rushFight = true;
-            bossDefeated = false;
+            bossDefeated = true;
             hasTriggered = false;
-            defeatedBossObject = null;
-            
-            if(!BossPresent())
-                bossSpawner.ForceRespawn();
-
-            float waited = 0f;
-            
-            while (!BossPresent() && waited < 3f)
-            {
-                waited += Time.unscaledDeltaTime;
-                yield return null;
-            }
-
-            rushStarting = false;
-
-            if (!BossPresent())
-            {
-                Debug.LogWarning("[BossTrigger] Rush boss failed to spawn.");
-                BossRushManager.Instance?.Fail();
-                yield break;
-            }
-
-            TriggerBossFight(player);
+            defeatedBossObject = bossObject;
+            if (Services.TryGet(out ISaveService saves) && saves.IsAvailable && !rushFight) saves.SetStoryFlag(DefeatedFlag);
+            if (rushFight)
+                BossRushManager.Instance?.HandleBossDefeated(bossID);
+            else
+                Rush.Offer();
         }
 
-        public void PrepareRushArena()
-        {
-            if(arenaColliders != null)
-                arenaColliders.SetActive(true);
-            
-            LockCamera();
-        }
+        public void PrepareRushArena() => Rush.PrepareRushArena();
+        public void OfferRushFight() => Rush.Offer();
+        public bool StartRushFight(Player player) => Rush.StartFight(player);
+        public void EndRush() => Rush.End();
 
-        private void BlockPlayerDamage(bool block)
+        internal void TriggerBossFightFromRush(Player player) => TriggerBossFight(player);
+
+        public void SetEndCreditsPending(bool pending) => endCreditsPending = pending;
+        public bool EndCreditsPending => endCreditsPending;
+        public void MarkEndCreditsStarted() => endCreditsStarted = true;
+        public bool EndCreditsStarted => endCreditsStarted;
+        public void SetRushFight(bool value) => rushFight = value;
+        public void SetRushStarting(bool value) => rushStarting = value;
+        public void SetRushOffered(bool value) => rushOffered = value;
+        public void SetBossDefeated(bool value) => bossDefeated = value;
+        public void SetHasTriggered(bool value) => hasTriggered = value;
+        public void SetDefeatedBossObject(GameObject go) => defeatedBossObject = go;
+        public void SetIsRematch(bool value) => isRematch = value;
+
+        public void BlockPlayerDamage(bool block)
         {
             Player p = GameManager.Instance != null ? GameManager.Instance.Player : null;
-            
-            if(p != null && p.Stats != null)
+
+            if (p != null && p.Stats != null)
                 p.Stats.SetDamageBlocked(this, block);
         }
+
+        public bool TryGetPhaseMusicLabel(int phase, out string parameter, out string label) =>
+            Presentation.TryGetPhaseMusicLabel(phase, out parameter, out label);
+
+        public Coroutine Run(IEnumerator routine) => StartCoroutine(routine);
+        public void Stop(Coroutine routine) => StopCoroutine(routine);
+
+        internal static void AdjustEngagedCount(int delta) => engagedTriggerCount = Mathf.Max(0, engagedTriggerCount + delta);
     }
 }

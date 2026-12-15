@@ -120,12 +120,14 @@ public class PrefabSpawner : MonoBehaviour
         }
     }
 
+    private IGameStateService gameState;
+
     private void Update()
     {
         if (enemyAlive && spawnedEnemy == null)
             HandleEnemyKilled();
 
-        if (!Services.TryGet(out IGameStateService gameState)) return;
+        if (gameState == null && !Services.TryGet(out gameState)) return;
 
         bool isCurrentArea = gameState.CurrentAreaSide == targetAreaSide;
 

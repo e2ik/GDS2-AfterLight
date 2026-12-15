@@ -34,12 +34,12 @@ public class GameDatabase : MonoBehaviour
         KeyTemplateDB = keyTemplateDB;
         LoreItemTemplateDB = loreItemTemplateDB;
 
-        secondaryByID = BuildLookup(SecondaryGemTemplateDB?.secondaryGemTemplates);
-        gearByID = BuildLookup(GearTemplateDB?.gearTemplates);
-        primaryByID = BuildLookup(PrimaryGemTemplateDB?.primaryGemTemplates);
-        weaponByID = BuildLookup(WeaponTemplateDB?.weaponTemplates);
-        keyByID = BuildLookup(KeyTemplateDB?.keyTemplates);
-        loreByID = BuildLookup(LoreItemTemplateDB?.loreItemTemplates);
+        secondaryByID = BuildLookup(SecondaryGemTemplateDB?.Templates);
+        gearByID = BuildLookup(GearTemplateDB?.Templates);
+        primaryByID = BuildLookup(PrimaryGemTemplateDB?.Templates);
+        weaponByID = BuildLookup(WeaponTemplateDB?.Templates);
+        keyByID = BuildLookup(KeyTemplateDB?.Templates);
+        loreByID = BuildLookup(LoreItemTemplateDB?.Templates);
     }
 
     private static Dictionary<string, T> BuildLookup<T>(IEnumerable<T> templates) where T : class
@@ -81,7 +81,6 @@ public class GameDatabase : MonoBehaviour
         if (lookup == null || string.IsNullOrEmpty(id)) return null;
         if (lookup.TryGetValue(id, out T template)) return template;
 
-        Debug.Log($"ID {id} not found.");
         return null;
     }
 

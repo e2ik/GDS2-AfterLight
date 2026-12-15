@@ -194,7 +194,6 @@ GameObject:
   - component: {fileID: 5837685772460609055}
   - component: {fileID: 2522387617810979971}
   - component: {fileID: 4540935121380188695}
-  - component: {fileID: 7617347761851408306}
   - component: {fileID: 2301400823228123696}
   - component: {fileID: 3547647608137716798}
   - component: {fileID: 6610225860324666358}
@@ -202,7 +201,6 @@ GameObject:
   - component: {fileID: 6264206310521610964}
   - component: {fileID: 7383012226346758473}
   - component: {fileID: 3959588101215870426}
-  - component: {fileID: 1374188543498749964}
   - component: {fileID: 4056446563424932215}
   - component: {fileID: 3384368436107685213}
   - component: {fileID: 8973568721246507005}
@@ -213,6 +211,7 @@ GameObject:
   - component: {fileID: -6613351761212177417}
   - component: {fileID: 2500322680457246142}
   - component: {fileID: 6750060450711556842}
+  - component: {fileID: 6264206310521610965}
   m_Layer: 3
   m_Name: Player
   m_TagString: Player
@@ -404,26 +403,17 @@ MonoBehaviour:
   preventDashBump: 1
   dashFlatGroundNormalY: 0.98
   perfectDodgeWindow: 0.035
-  enemyBodyCollisionKnockback: 1
-  enemyBodyCollisionForce: 1
-  enemyBodyAirKnockbackForce: 10
-  enemyBodyAirStaggerDuration: 0.15
-  enemyBodyAirKnockbackAngle: 25
-  enemyStandDropDelay: 0.1
-  enemyStandIgnoreDuration: 0.4
-  enemyStandMaxIgnoreDuration: 3
-  enemyOverlapPushSpeed: 4
-  enemyDropMinHeightRatio: 1.25
-  enemyBounceMemory: 2
   hazardousKnockbackForce: 8
   hazardousStaggerDuration: 0.3
-  bounceDuration: 0.25
-  lightForce: 3
-  lightStaggerDuration: 0.1
-  mediumForce: 5
-  mediumStaggerDuration: 0.2
-  heavyForce: 8
-  heavyStaggerDuration: 0.4
+  healMaxCharges: 3
+  healAmount: 70
+  healSound:
+    Guid:
+      Data1: -1667255183
+      Data2: 1250584896
+      Data3: -1208214129
+      Data4: 1472509125
+    Path: event:/CombatSFXEvents/Player Heal Event
   climbStartOffset: {x: 0, y: -1.1}
   climbEndOffset: {x: 0.75, y: 1}
   climbEndFeetOnLedge: 1
@@ -433,7 +423,7 @@ MonoBehaviour:
   climbEndClearance: 0.01
   climbTimeout: 1.5
   climbCooldown: 0.1
-  onEdge: 0
+  dropClimbBlockDuration: 0.5
   groundLayer:
     serializedVersion: 2
     m_Bits: 64
@@ -455,15 +445,6 @@ MonoBehaviour:
       Data4: -1604961005
     Path: event:/PlayerMovementSFX Events/Dash
   fadeDuration: 0.2
-  healMaxCharges: 3
-  healAmount: 70
-  healSound:
-    Guid:
-      Data1: -1667255183
-      Data2: 1250584896
-      Data3: -1208214129
-      Data4: 1472509125
-    Path: event:/CombatSFXEvents/Player Heal Event
 --- !u!114 &3547647608137716798
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -621,74 +602,6 @@ MonoBehaviour:
   - p_airattack
   syncHeldAnimToTicks: 1
   heldSkillMaxAnimSpeed: 1.75
---- !u!114 &6264206310521610965
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6310612592100663882}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 993fa47a81de41818513a02a8c5e0ac0, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerVisualFx
-  wallSlideParticleSystem: {fileID: 8438840527263229074}
-  wallSlideExtraParticleSystems:
-  - {fileID: 6263486156134207216}
-  skillChargeParticleSystem: {fileID: 2201935112284764111}
-  chargeColorStart: {r: 0, g: 0.6476264, b: 1, a: 0.58431375}
-  chargeColorEnd: {r: 0.015686274, g: 0.96335423, b: 1, a: 1}
-  chargeGlowProperty: _Intensity
-  chargeGlowStart: 2
-  chargeGlowEnd: 4
-  plungeLandEffect: JumpDust
-  healingParticleSystem: {fileID: 7597425522677704758}
-  healingEffectDuration: 1.5
-  ignoreRespawnRefill: 1
-  attackGlowOutline: {fileID: 340676937458263144}
-  comboGlows:
-  - enabled: 1
-    color: {r: 0.9650088, g: 0.9811321, b: 0.73122096, a: 1}
-    intensity: 4
-    checkerLow: 0.5
-    checkerSize: 1
-  - enabled: 1
-    color: {r: 1, g: 0.7041616, b: 0.27358478, a: 1}
-    intensity: 5
-    checkerLow: 0.5
-    checkerSize: 1
-  - enabled: 1
-    color: {r: 1, g: 0.489678, b: 0.34276712, a: 1}
-    intensity: 4.5
-    checkerLow: 0.5
-    checkerSize: 1
-  skillGlow:
-    enabled: 1
-    color: {r: 0, g: 0.9967532, b: 1, a: 1}
-    intensity: 4
-    checkerLow: 0.5
-    checkerSize: 1
-  plungeGlow:
-    enabled: 1
-    color: {r: 1, g: 0.8482716, b: 0, a: 1}
-    intensity: 4.5
-    checkerLow: 0.2
-    checkerSize: 1
-  chargeGlow:
-    enabled: 1
-    color: {r: 1, g: 1, b: 1, a: 1}
-    intensity: 2
-    checkerLow: 0.5
-    checkerSize: 1
-  chargeGlowUsesChargeColor: 1
-  chargeGlowRamps: 1
-  chargeGlowFullIntensity: 4
-  heldSkillUsesChargeColor: 1
-  hitFlash: {fileID: -6613351761212177417}
-  hitFlashColor: {r: 1.6055588, g: 0.2408338, b: 0.2408338, a: 1}
-  parryFlashColor: {r: 1.0592738, g: 0.72388476, b: 0, a: 1}
-  healFlashColor: {r: 0, g: 1.1353015, b: 0.06982221, a: 1}
 --- !u!114 &6264206310521610964
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1124,6 +1037,166 @@ MonoBehaviour:
   minimumLight: 0
   maxBrightness: 0.5
   colorSmoothing: 12
+  directional: 1
+  secondLight: 1
+--- !u!114 &6750060450711556842
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6310612592100663882}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 27f30f19fe8e41538b224b6329f0ccb2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerVoice
+  target: {fileID: 0}
+  skipDuringTutorials: 1
+  skipDuringDialogue: 1
+  epicChance: 0.75
+  legendaryChance: 0.9
+  lootCooldown: 4
+  lootDuration: 2
+  epicLines:
+  - text: Ooo... shiny.
+    effect: 0
+  - text: Ooh, sparkly...
+    effect: 0
+  - text: Mine now.
+    effect: 0
+  - text: Yoink!
+    effect: 0
+  - text: <i>Very</i> nice.
+    effect: 0
+  - text: Come to me...
+    effect: 0
+  - text: Is it... glowing?
+    effect: 0
+  - text: Now THAT'S loot!
+    effect: 1
+  legendaryLines:
+  - text: <b>LEGENDARY?!</b>
+    effect: 1
+  - text: Oh. Oh my.
+    effect: 2
+  - text: Wait... is that...?
+    effect: 2
+  - text: It's beautiful...
+    effect: 2
+  - text: Okay. I'm keeping this.
+    effect: 1
+  - text: Hands are shaking.
+    effect: 2
+  - text: <size=120%>JACKPOT!</size>
+    effect: 1
+  idleBarksEnabled: 1
+  idleDelay: 20
+  idleRepeatInterval: 30
+  idleChance: 0.85
+  idleMoveThreshold: 0.1
+  idleDuration: 2
+  idleLines:
+  - text: Player? You there?
+    effect: 0
+  - text: Hello? Anyone?
+    effect: 0
+  - text: I'll just... wait here.
+    effect: 0
+  - text: Did you forget me?
+    effect: 0
+  - text: Snack break?
+    effect: 0
+  - text: <i>*taps foot*</i>
+    effect: 0
+  - text: Controller died?
+    effect: 0
+  - text: Blink twice if you're okay.
+    effect: 0
+  - text: I can hear you breathing.
+    effect: 2
+  - text: HELLO?!
+    effect: 1
+  - text: The tower won't climb itself.
+    effect: 0
+  - text: Still here. Still waiting.
+    effect: 0
+  hitLines:
+  - Ouch!
+  - Ow!
+  - Argh!
+  - F@#$!
+  hitChance: 0.5
+  hitCooldown: 6
+  hitDuration: 1.5
+  hitEffect: 1
+--- !u!114 &6264206310521610965
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6310612592100663882}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 993fa47a81de41818513a02a8c5e0ac0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  wallSlideParticleSystem: {fileID: 0}
+  wallSlideExtraParticleSystems: []
+  skillChargeParticleSystem: {fileID: 0}
+  chargeColorStart: {r: 0, g: 1, b: 1, a: 1}
+  chargeColorEnd: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  chargeGlowProperty: _Intensity
+  chargeGlowStart: 1
+  chargeGlowEnd: 4
+  plungeLandEffect: JumpDust
+  healingParticleSystem: {fileID: 0}
+  healingEffectDuration: 1
+  ignoreRespawnRefill: 1
+  attackGlowOutline: {fileID: 0}
+  comboGlows:
+  - enabled: 1
+    color: {r: 1, g: 0.8501535, b: 0.390566, a: 1}
+    intensity: 3
+    checkerLow: 0.5
+    checkerSize: 1
+  - enabled: 1
+    color: {r: 1, g: 0.59974253, b: 0, a: 1}
+    intensity: 3.5
+    checkerLow: 0.5
+    checkerSize: 1
+  - enabled: 1
+    color: {r: 1, g: 0.39404553, b: 0, a: 1}
+    intensity: 4
+    checkerLow: 0.5
+    checkerSize: 1
+  skillGlow:
+    enabled: 1
+    color: {r: 1, g: 1, b: 1, a: 1}
+    intensity: 2
+    checkerLow: 0.5
+    checkerSize: 1
+  plungeGlow:
+    enabled: 1
+    color: {r: 1, g: 1, b: 1, a: 1}
+    intensity: 2
+    checkerLow: 0.5
+    checkerSize: 1
+  chargeGlow:
+    enabled: 1
+    color: {r: 1, g: 1, b: 1, a: 1}
+    intensity: 2
+    checkerLow: 0.5
+    checkerSize: 1
+  chargeGlowUsesChargeColor: 1
+  chargeGlowRamps: 1
+  chargeGlowFullIntensity: 4
+  heldSkillUsesChargeColor: 1
+  hitFlash: {fileID: 0}
+  hitFlashColor: {r: 2, g: 0.3, b: 0.3, a: 1}
+  parryFlashColor: {r: 0.3, g: 2, b: 0.6, a: 1}
+  healFlashColor: {r: 0.4, g: 1.5, b: 2, a: 1}
 --- !u!1 &8844592283841214288
 GameObject:
   m_ObjectHideFlags: 0
@@ -1299,11 +1372,6 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 39692aada24043141ae6148cf74f4305, type: 3}
---- !u!198 &6263486156134207216 stripped
-ParticleSystem:
-  m_CorrespondingSourceObject: {fileID: 5497425098577746589, guid: 39692aada24043141ae6148cf74f4305, type: 3}
-  m_PrefabInstance: {fileID: 1920389937048310893}
-  m_PrefabAsset: {fileID: 0}
 --- !u!4 &8028711442690135158 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8488492540890644507, guid: 39692aada24043141ae6148cf74f4305, type: 3}
@@ -1375,11 +1443,6 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4372560312942002179, guid: fa5e56016da6ef640a484b2dae5268f6, type: 3}
   m_PrefabInstance: {fileID: 3344711430213882532}
   m_PrefabAsset: {fileID: 0}
---- !u!198 &7597425522677704758 stripped
-ParticleSystem:
-  m_CorrespondingSourceObject: {fileID: 5117697838115371666, guid: fa5e56016da6ef640a484b2dae5268f6, type: 3}
-  m_PrefabInstance: {fileID: 3344711430213882532}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &4131507023382248975
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1444,11 +1507,6 @@ PrefabInstance:
 --- !u!4 &5520042337535655444 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8488492540890644507, guid: 45c458eafc993594282bbb41a7f343eb, type: 3}
-  m_PrefabInstance: {fileID: 4131507023382248975}
-  m_PrefabAsset: {fileID: 0}
---- !u!198 &8438840527263229074 stripped
-ParticleSystem:
-  m_CorrespondingSourceObject: {fileID: 5497425098577746589, guid: 45c458eafc993594282bbb41a7f343eb, type: 3}
   m_PrefabInstance: {fileID: 4131507023382248975}
   m_PrefabAsset: {fileID: 0}
 --- !u!1001 &5963926240879078738
@@ -1532,105 +1590,8 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: cd85befe398ce8f4fa7f9b6457c31ddf, type: 3}
---- !u!198 &2201935112284764111 stripped
-ParticleSystem:
-  m_CorrespondingSourceObject: {fileID: 5497425098577746589, guid: cd85befe398ce8f4fa7f9b6457c31ddf, type: 3}
-  m_PrefabInstance: {fileID: 5963926240879078738}
-  m_PrefabAsset: {fileID: 0}
 --- !u!4 &2812834059966573897 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8488492540890644507, guid: cd85befe398ce8f4fa7f9b6457c31ddf, type: 3}
   m_PrefabInstance: {fileID: 5963926240879078738}
   m_PrefabAsset: {fileID: 0}
-
---- !u!114 &6750060450711556842
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6310612592100663882}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 27f30f19fe8e41538b224b6329f0ccb2, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerVoice
-  target: {fileID: 0}
-  skipDuringTutorials: 1
-  skipDuringDialogue: 1
-  epicChance: 0.75
-  legendaryChance: 0.9
-  lootCooldown: 4
-  lootDuration: 2
-  epicLines:
-  - text: Ooo... shiny.
-    effect: 0
-  - text: Ooh, sparkly...
-    effect: 0
-  - text: Mine now.
-    effect: 0
-  - text: Yoink!
-    effect: 0
-  - text: <i>Very</i> nice.
-    effect: 0
-  - text: Come to me...
-    effect: 0
-  - text: Is it... glowing?
-    effect: 0
-  - text: Now THAT'S loot!
-    effect: 1
-  legendaryLines:
-  - text: <b>LEGENDARY?!</b>
-    effect: 1
-  - text: Oh. Oh my.
-    effect: 2
-  - text: Wait... is that...?
-    effect: 2
-  - text: It's beautiful...
-    effect: 2
-  - text: Okay. I'm keeping this.
-    effect: 1
-  - text: Hands are shaking.
-    effect: 2
-  - text: <size=120%>JACKPOT!</size>
-    effect: 1
-  idleBarksEnabled: 1
-  idleDelay: 20
-  idleRepeatInterval: 30
-  idleChance: 0.85
-  idleMoveThreshold: 0.1
-  idleDuration: 2
-  idleLines:
-  - text: Player? You there?
-    effect: 0
-  - text: Hello? Anyone?
-    effect: 0
-  - text: I'll just... wait here.
-    effect: 0
-  - text: Did you forget me?
-    effect: 0
-  - text: Snack break?
-    effect: 0
-  - text: <i>*taps foot*</i>
-    effect: 0
-  - text: Controller died?
-    effect: 0
-  - text: Blink twice if you're okay.
-    effect: 0
-  - text: I can hear you breathing.
-    effect: 2
-  - text: HELLO?!
-    effect: 1
-  - text: The tower won't climb itself.
-    effect: 0
-  - text: Still here. Still waiting.
-    effect: 0
-  hitLines:
-  - Ouch!
-  - Ow!
-  - Argh!
-  - F@#$!
-  hitChance: 0.5
-  hitCooldown: 6
-  hitDuration: 1.5
-  hitEffect: 1

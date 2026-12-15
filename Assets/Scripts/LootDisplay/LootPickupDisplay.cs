@@ -193,12 +193,15 @@ public class LootPickupDisplay : MonoBehaviour
         EndInspect();
     }
 
+    private IUIService uiService;
+
     private void Update()
     {
         if (inspectedEntry != null)
         {
             inspectTimer -= Time.unscaledDeltaTime;
-            bool uiOpened = Services.TryGet(out IUIService ui) && ui.HasOpenWindows;
+            bool uiOpened = uiService != null && uiService.HasOpenWindows;
+            if (uiService == null) Services.TryGet(out uiService);
             if (inspectTimer <= 0f || InputModeTracker.IsUsingMouse || uiOpened)
             {
                 EndInspect();

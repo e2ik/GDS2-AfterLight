@@ -108,9 +108,11 @@ public static class RunStats
 
     private class RunStatsTimer : MonoBehaviour
     {
+        private IGameStateService gameState;
+
         private void Update()
         {
-            if (!Services.TryGet(out IGameStateService gameState)) return;
+            if (gameState == null && !Services.TryGet(out gameState)) return;
 
             if (gameState.CurrentState == GameManager.GameState.Game && Time.timeScale > 0f) AddTime(Time.unscaledDeltaTime);
         }

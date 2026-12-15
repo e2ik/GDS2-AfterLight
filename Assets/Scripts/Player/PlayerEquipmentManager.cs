@@ -102,15 +102,8 @@ public class PlayerEquipmentManager : MonoBehaviour
     public bool IsGemEquipped(SecondaryGemInstance gem)
     {
         if (gem == null || secondaryGem == null) return false;
-
         if (secondaryGem == gem) return true;
-
-        if (!string.IsNullOrEmpty(secondaryGem.InstanceGUID) && !string.IsNullOrEmpty(gem.InstanceGUID))
-        {
-            return secondaryGem.InstanceGUID == gem.InstanceGUID;
-        }
-
-        return false;
+        return IGearInstance.Matches(secondaryGem, gem);
     }
 
     public bool IsGearEquipped(GearInstance gear)
@@ -121,13 +114,8 @@ public class PlayerEquipmentManager : MonoBehaviour
         if (def != null && equippedGear.TryGetValue(def.Slot, out GearInstance equippedItem))
         {
             if (equippedItem == null) return false;
-
             if (equippedItem == gear) return true;
-
-            if (!string.IsNullOrEmpty(equippedItem.InstanceGUID) && !string.IsNullOrEmpty(gear.InstanceGUID))
-            {
-                return equippedItem.InstanceGUID == gear.InstanceGUID;
-            }
+            return IGearInstance.Matches(equippedItem, gear);
         }
 
         return false;
@@ -136,15 +124,8 @@ public class PlayerEquipmentManager : MonoBehaviour
     public bool IsWeaponEquipped(WeaponInstance weapon)
     {
         if (weapon == null || equippedWeapon == null) return false;
-
         if (equippedWeapon == weapon) return true;
-
-        if (!string.IsNullOrEmpty(equippedWeapon.InstanceGUID) && !string.IsNullOrEmpty(weapon.InstanceGUID))
-        {
-            return equippedWeapon.InstanceGUID == weapon.InstanceGUID;
-        }
-
-        return false;
+        return IGearInstance.Matches(equippedWeapon, weapon);
     }
 
     public void PlayEquipSound(object item)

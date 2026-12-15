@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using Enemies;
 using TMPro;
@@ -47,24 +46,21 @@ namespace GameUI
         private void OnEnable()
         {
             TryBind();
-            StartCoroutine(RetryBind());
+            ServiceRebind.Start(this, CurrentManager, () => isActiveAndEnabled, Bind);
+        }
+
+        private static InteractionManager CurrentManager()
+        {
+            if (Services.TryGet(out IPlayerService ps) && ps.Current != null)
+                return ps.Current.InteractionManager;
+            return null;
         }
 
         private void TryBind()
         {
             if (interactionManager != null) return;
-            if (Services.TryGet(out IPlayerService ps) && ps.Current != null)
-                Bind(ps.Current.InteractionManager);
-        }
-
-        private IEnumerator RetryBind()
-        {
-            for (int i = 0; i < 40; i++)
-            {
-                yield return new WaitForSecondsRealtime(0.25f);
-                if (interactionManager != null) yield break;
-                TryBind();
-            }
+            InteractionManager manager = CurrentManager();
+            if (manager != null) Bind(manager);
         }
 
         private void Awake()

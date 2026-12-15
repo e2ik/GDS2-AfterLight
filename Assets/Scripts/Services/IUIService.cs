@@ -7,7 +7,8 @@ public interface IUIService
     bool SuppressCancel { get; set; }
     bool IsTopmost(UIWindow window);
     void Open(UIWindow window);
-    void Open<T>() where T : UIWindow;
+    void Open<T>() where T : UIWindow;
+    T Get<T>() where T : UIWindow;
     void Close(UIWindow window);
     void CloseTopmost();
     void CloseAll();

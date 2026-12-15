@@ -99,7 +99,6 @@ public class SaveManager : MonoBehaviour, ISaveService
             SyncSaveFilesToIndexedDB();
 #endif
 
-            Debug.Log($"Saved successfully to {SavePath}");
         }
         catch (Exception e)
         {

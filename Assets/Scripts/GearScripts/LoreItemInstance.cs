@@ -2,8 +2,9 @@ using System;
 using FMODUnity;
 
 [Serializable]
-public class LoreItemInstance
+public class LoreItemInstance : IGearInstance
 {
+    string IGearInstance.InstanceGUID => InstanceGUID;
     public string InstanceGUID;
     public string InstItemID;
 

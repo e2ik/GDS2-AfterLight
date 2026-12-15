@@ -964,7 +964,6 @@ namespace Enemies
             behaviorAgent.enabled = true;
             behaviorAgent.Restart();
             
-            Debug.Log("Restarting Boss BG");
         }
 
 #if UNITY_EDITOR

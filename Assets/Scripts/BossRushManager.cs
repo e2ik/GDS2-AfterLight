@@ -69,7 +69,6 @@ public class BossRushManager : MonoBehaviour
 
       public void StartRush()
       {
-            Debug.Log($"[BossRush] StartRush. IsActive={IsActive}, stages={StageCount}");
             
             if (IsActive || StageCount == 0)
                   return;
@@ -106,7 +105,6 @@ public class BossRushManager : MonoBehaviour
                   if (Services.TryGet(out IFastTravelService fastTravel))
                   {
                         fastTravel.TravelTo(stage.arrivalNode, recordProgress: false);
-                        Debug.Log($"[BossRush] Stage {StageIndex}: travelling={fastTravel.IsTravelling}");
 
                         while (fastTravel.IsTravelling)
                               yield return null;
