@@ -42,15 +42,14 @@ public class PlayerPhysicsChecks
 
     public static bool IsPassThroughCollider(Collider2D platform)
     {
-        return platform.GetComponent<PlatformEffector2D>() != null || platform.GetComponentInParent<DropThroughPlatform>() != null;
+        return platform.TryGetComponent<PlatformEffector2D>(out _) || platform.GetComponentInParent<DropThroughPlatform>() != null;
     }
 
     public static bool IsMovingPlatformCollider(Collider2D platform)
     {
-        if (platform.GetComponentInParent<PositionSwitch>() != null) return true;
-
         DropThroughPlatform dropThrough = platform.GetComponentInParent<DropThroughPlatform>();
-        return dropThrough != null && dropThrough.IsMovingPlatform;
+        if (dropThrough != null && dropThrough.IsMovingPlatform) return true;
+        return platform.GetComponentInParent<PositionSwitch>() != null;
     }
 
     public bool IsOnMovingPlatform(bool isGrounded, Collider2D groundCollider)

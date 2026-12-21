@@ -5,6 +5,7 @@ using UnityEngine;
 public class PlayerVisualFx : MonoBehaviour
 {
     private Player player;
+    private Collider2D playerCollider;
     private SpriteRenderer sr;
     private Color ogColor;
 
@@ -65,6 +66,7 @@ public class PlayerVisualFx : MonoBehaviour
     private void Awake()
     {
         player = GetComponentInParent<Player>();
+        if (player != null) playerCollider = player.GetComponent<Collider2D>();
         if (sr == null)
         {
             sr = GetComponentInParent<SpriteRenderer>();
@@ -250,7 +252,6 @@ public class PlayerVisualFx : MonoBehaviour
         if (ResolveHitFlash() != null) hitFlash.Flash(parryFlashColor);
         else StartFlashColor(Color.green, 0.15f);
 
-        Collider2D playerCollider = player.GetComponent<Collider2D>();
         Vector2 spawnPosition = transform.position;
         if (playerCollider != null)
         {
@@ -384,8 +385,7 @@ public class PlayerVisualFx : MonoBehaviour
         if (isWallJump) spawnPosition = player.Controller.LastHitPoint;
         else
         {
-            Collider2D playerCollider = player.GetComponent<Collider2D>();
-            spawnPosition = playerCollider != null
+                spawnPosition = playerCollider != null
                 ? new Vector2(playerCollider.bounds.center.x, playerCollider.bounds.min.y)
                 : Vector2.zero;
         }
@@ -409,7 +409,6 @@ public class PlayerVisualFx : MonoBehaviour
         if (player == null || player.Controller == null) return;
         bool isDirectionalDash = player.Controller.IsDirectionalDash;
         float dashDirection = isDirectionalDash ? player.Controller.FacingDirection : -player.Controller.FacingDirection;
-        Collider2D playerCollider = player.GetComponent<Collider2D>();
         Vector2 spawnPosition = transform.position;
         if (playerCollider != null)
         {
@@ -424,7 +423,6 @@ public class PlayerVisualFx : MonoBehaviour
     public void TriggerTurnDustEffect(int newFacingDirection)
     {
         if (player == null) return;
-        Collider2D playerCollider = player.GetComponent<Collider2D>();
         Vector2 spawnPosition = transform.position;
         if (playerCollider != null)
         {
@@ -440,7 +438,6 @@ public class PlayerVisualFx : MonoBehaviour
     {
         if (player == null || player.Controller == null) return;
         Vector2 groundPoint = player.Controller.LastHitPoint;
-        Collider2D playerCollider = player.GetComponent<Collider2D>();
         Vector2 spawnPosition = new Vector2(playerCollider.bounds.center.x, groundPoint.y);
         Vector2 normal = player.Controller.CurrentSurfaceNormal;
         float angle = NormalToAngle(normal);
@@ -450,7 +447,6 @@ public class PlayerVisualFx : MonoBehaviour
     public void TriggerPlungeLandEffect()
     {
         if (player == null || player.Controller == null || string.IsNullOrEmpty(plungeLandEffect)) return;
-        Collider2D playerCollider = player.GetComponent<Collider2D>();
         Vector2 groundPoint = player.Controller.LastHitPoint;
         float x = playerCollider != null ? playerCollider.bounds.center.x : transform.position.x;
         Vector2 normal = player.Controller.CurrentSurfaceNormal;

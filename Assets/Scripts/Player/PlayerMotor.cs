@@ -178,7 +178,7 @@ public class PlayerMotor
         if (hit.collider == null || hit.normal.y <= GroundCheckNormalThreshold) return false;
         if (hit.collider == currentPassThroughPlatform) return false;
         Rigidbody2D rb = owner.Body;
-        if (rb.linearVelocityY > 0f && hit.collider.GetComponent<PlatformEffector2D>() != null && !owner.PhysicsChecks.IsRidingPlatform(hit.collider, rb.linearVelocityY))
+        if (rb.linearVelocityY > 0f && hit.collider.TryGetComponent<PlatformEffector2D>(out _) && !owner.PhysicsChecks.IsRidingPlatform(hit.collider, rb.linearVelocityY))
             return false;
 
         if (hit.collider.TryGetComponent(out AirOnlyCollisionPlatform platform) && !platform.AllowsSolidContactFrom(hit.normal))
@@ -243,7 +243,7 @@ public class PlayerMotor
         {
             lastGroundCollider = groundCollider;
             groundIsDropPlatform = groundCollider != null
-                && groundCollider.GetComponent<PlatformEffector2D>() != null
+                && groundCollider.TryGetComponent<PlatformEffector2D>(out _)
                 && !PlayerPhysicsChecks.IsMovingPlatformCollider(groundCollider);
         }
 
@@ -277,7 +277,7 @@ public class PlayerMotor
         Bounds bounds = CachedBounds;
         RaycastHit2D hit = owner.PhysicsChecks.RaycastIgnoringSelf(owner.groundLayer, bounds.center, Vector2.down, bounds.extents.y + 0.2f);
 
-        if (hit.collider != null && hit.collider.GetComponent<PlatformEffector2D>() != null)
+        if (hit.collider != null && hit.collider.TryGetComponent<PlatformEffector2D>(out _))
         {
             if (!PlayerPhysicsChecks.IsDroppablePlatform(hit.collider)) return false;
             owner.StartCoroutine(DisableCollisionRoutine(hit.collider));
