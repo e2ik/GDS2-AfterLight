@@ -151,7 +151,7 @@ public class GameManager : ServiceMono<IGameStateService, IGameConfigService, IG
         if (unlockAllFastTravelAction != null)
         {
             unlockAllFastTravelAction.action.Enable();
-            unlockAllFastTravelAction.action.performed += ctx => UnlockAllFastTravelNodes();
+            unlockAllFastTravelAction.action.performed += HandleUnlockAllFastTravel;
         }
 
         SpawnBackground();
@@ -261,6 +261,11 @@ public class GameManager : ServiceMono<IGameStateService, IGameConfigService, IG
         }
     }
 
+    private void HandleUnlockAllFastTravel(InputAction.CallbackContext ctx)
+    {
+        UnlockAllFastTravelNodes();
+    }
+
     public void UnlockAllFastTravelNodes()
     {
         if (worldMapState == null)
@@ -335,6 +340,12 @@ public class GameManager : ServiceMono<IGameStateService, IGameConfigService, IG
     {
         if (Instance == this) Instance = null;
         SceneManager.sceneLoaded -= HandleSceneLoaded;
+
+        if (unlockAllFastTravelAction != null)
+        {
+            unlockAllFastTravelAction.action.performed -= HandleUnlockAllFastTravel;
+            unlockAllFastTravelAction.action.Disable();
+        }
     }
 
     private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)

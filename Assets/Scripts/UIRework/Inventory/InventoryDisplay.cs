@@ -128,6 +128,7 @@ public class InventoryDisplay : GameUI.UIWindow
     private IEquipmentService Eq => Services.Get<IEquipmentService>();
     private InventoryFilter currentFilter = InventoryFilter.All;
     private InventorySlotNavigator Navigator;
+    private readonly Stack<InventorySlot> slotPool = new Stack<InventorySlot>();
     private string openLoreSetID;
     private float deleteWorseRefreshAt;
     private Color deleteWorseFrameBaseColor;
@@ -819,8 +820,16 @@ public class InventoryDisplay : GameUI.UIWindow
         for (int i = slotContainer.childCount - 1; i >= 0; i--)
         {
             Transform child = slotContainer.GetChild(i);
-            child.SetParent(null);
-            Destroy(child.gameObject);
+            if (child.TryGetComponent(out InventorySlot pooled))
+            {
+                pooled.gameObject.SetActive(false);
+                slotPool.Push(pooled);
+            }
+            else
+            {
+                child.SetParent(null);
+                Destroy(child.gameObject);
+            }
         }
 
         List<InventoryItemSorter.DisplayItem> displayItems = new List<InventoryItemSorter.DisplayItem>();
@@ -851,9 +860,21 @@ public class InventoryDisplay : GameUI.UIWindow
 
         foreach (InventoryItemSorter.DisplayItem entry in displayItems)
         {
-            GameObject newSlot = Instantiate(slotPrefab, slotContainer);
-            if (newSlot.TryGetComponent(out InventorySlot slotScript))
+            InventorySlot slotScript;
+            if (slotPool.Count > 0)
             {
+                slotScript = slotPool.Pop();
+                slotScript.transform.SetAsLastSibling();
+            }
+            else
+            {
+                GameObject newSlot = Instantiate(slotPrefab, slotContainer);
+                newSlot.TryGetComponent(out slotScript);
+            }
+
+            if (slotScript != null)
+            {
+                slotScript.gameObject.SetActive(true);
                 slotScript.SetupSlot(entry.Item);
             }
         }

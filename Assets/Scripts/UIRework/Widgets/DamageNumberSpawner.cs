@@ -118,7 +118,13 @@ public class DamageNumberSpawner : MonoBehaviour
 
     private bool TryGetPlayerPosition(out Vector3 position)
     {
-        Player player = Services.Get<IPlayerService>().Current;
+        if (!Services.TryGet<IPlayerService>(out IPlayerService playerService))
+        {
+            position = Vector3.zero;
+            return false;
+        }
+
+        Player player = playerService.Current;
         position = player != null ? player.transform.position + playerSpawnOffset + RandomOffset() : Vector3.zero;
         return player != null;
     }

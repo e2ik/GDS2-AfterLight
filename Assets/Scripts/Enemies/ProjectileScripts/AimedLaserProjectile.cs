@@ -277,7 +277,8 @@ namespace Enemies.ProjectileScripts
         {
             if (beamHitBox == null) return;
 
-            Player player = Services.Get<IPlayerService>().Current;
+            if (!Services.TryGet<IPlayerService>(out IPlayerService playerService)) return;
+            Player player = playerService.Current;
             if (player == null) return;
 
             Vector2 origin = beamHitBox.transform.position;

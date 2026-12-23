@@ -66,6 +66,11 @@ public class MasterNavMeshController : MonoBehaviour
         }
     }
 
+    void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+    }
+
     void Start()
     {
         TrySubscribe();
@@ -215,9 +220,9 @@ public class MasterNavMeshController : MonoBehaviour
             hasCurrentScene = false;
         }
 
-        if (playerTransform == null)
+        if (playerTransform == null && Services.TryGet<IPlayerService>(out IPlayerService playerService))
         {
-            Player player = Services.Get<IPlayerService>().Current;
+            Player player = playerService.Current;
             if (player != null) playerTransform = player.transform;
             return;
         }
